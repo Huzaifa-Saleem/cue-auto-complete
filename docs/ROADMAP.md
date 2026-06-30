@@ -28,10 +28,12 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [x] Mouse fallback + on-screen clamping; standalone demo for verification
 
 ## Phase 4 — Engine + OpenAI
-- [ ] `CompletionProvider` protocol + `CompletionEngine` (debounce, cache, cancel)
-- [ ] `OpenAIProvider` (streaming, small fast model)
-- [ ] End-to-end: type → suggest → Tab to accept → inject
-- [ ] `TextInjector` (CGEvent synthesis + pasteboard fallback)
+- [x] `CompletionProvider` protocol + `CompletionEngine` (cache, cancel, stream)
+- [x] `OpenAIProvider` (streaming Chat Completions, gpt-4.1-nano, continuation)
+- [x] End-to-end: type → suggest → Tab to accept → inject (Esc/edit dismisses)
+- [x] `TextInjector` (CGEvent Unicode synthesis; secure-input guard; self-event
+      sentinel). Pasteboard/AX fallbacks: later.
+- [x] Keychain key storage + env override; completion self-test mode
 
 ## Phase 5 — Local model
 - [ ] `LocalProvider` (Apple Foundation Models on macOS 26, else MLX small model)

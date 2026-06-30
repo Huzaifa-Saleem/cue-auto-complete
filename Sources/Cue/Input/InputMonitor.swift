@@ -89,6 +89,12 @@ final class InputMonitor {
             return Unmanaged.passUnretained(event)
         }
 
+        // Ignore events we synthesized ourselves (text injection) so we don't
+        // recursively trigger on our own output.
+        if event.getIntegerValueField(.eventSourceUserData) == InjectionMarker.sentinel {
+            return Unmanaged.passUnretained(event)
+        }
+
         let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
         let keyEvent = KeyEvent(
             keyCode: keyCode,

@@ -12,6 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Completion smoke test (exercises the engine + OpenAI provider):
+        //   OPENAI_API_KEY=… CUE_COMPLETE_TEST="The quick brown" ./…/Cue
+        if let prompt = ProcessInfo.processInfo.environment["CUE_COMPLETE_TEST"] {
+            runCompletionTest(prompt: prompt)
+            return
+        }
+
         // The controller owns global state, input capture, and the menu-bar UI.
         controller = CueController()
     }
@@ -33,5 +40,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FileHandle.standardError.write(Data(("OVERLAY_DEMO " + overlay.debugDiagnostics() + "\n").utf8))
             NSApp.terminate(nil)
         }
+    }
+
+    private var testEngine: CompletionEngine?
+
+    private func runCompletionTest(prompt: String) {
+        let provider = OpenAIProvider(apiKey: CueController.openAIKey)
+        let engine = CompletionEngine(provider: provider)
+        testEngine = engine
+        let context = CompletionContext(
+            state: FocusedTextState(
+                value: prompt,
+                selectedRange: CFRange(location: prompt.utf16.count, length: 0),
+                caretRect: nil,
+                role: "AXTextField",
+                bundleID: "test"
+            )
+        )
+        func emit(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
+        emit("COMPLETE_TEST prompt=\"\(prompt)\"")
+        engine.complete(
+            context,
+            onUpdate: { emit("COMPLETE_TEST partial=\"\($0)\"") },
+            onComplete: { final in
+                emit("COMPLETE_TEST final=\"\(final ?? "<nil>")\"")
+                NSApp.terminate(nil)
+            }
+        )
+        // Safety timeout.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { NSApp.terminate(nil) }
     }
 }

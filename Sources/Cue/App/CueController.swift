@@ -1,12 +1,12 @@
 import AppKit
 
 /// The app's orchestrator. Owns global state (enabled/paused), the input-capture
-/// stack (permissions, keystroke tap, accessibility reader), and the menu-bar UI,
-/// and wires them together.
+/// stack (permissions, keystroke tap, accessibility reader), the completion
+/// engine, the overlay, the text injector, and the menu-bar UI — and wires them
+/// into the end-to-end pipeline:
 ///
-/// In Phase 2 the pipeline ends by logging the captured context. Later phases
-/// replace that endpoint with: request a completion → render the overlay →
-/// accept on Tab → inject text.
+///   type → (debounce) read focused context → request completion →
+///   show ghost text → Tab to accept (inject) / Esc or edit to dismiss.
 final class CueController {
 
     private let enabledDefaultsKey = "CueSuggestionsEnabled"
@@ -16,15 +16,25 @@ final class CueController {
     private let reader = AccessibilityReader()
     private let monitor = InputMonitor()
     private let debouncer = Debouncer(interval: 0.18)
+    private let overlay = OverlayController()
+    private let injector = TextInjector()
+    private let engine: CompletionEngine
 
     private var menuBar: MenuBarController!
     private var permissionTimer: Timer?
+
+    // Suggestion state.
+    private var suggestionVisible = false
+    private var currentSuggestion = ""
 
     init() {
         if UserDefaults.standard.object(forKey: enabledDefaultsKey) == nil {
             UserDefaults.standard.set(true, forKey: enabledDefaultsKey)
         }
         isEnabled = UserDefaults.standard.bool(forKey: enabledDefaultsKey)
+
+        let provider = OpenAIProvider(apiKey: Self.openAIKey)
+        engine = CompletionEngine(provider: provider)
 
         monitor.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event) ?? false
@@ -34,9 +44,17 @@ final class CueController {
         applyState()
         startPermissionWatch()
 
-        // Nudge the system permission prompts on first launch.
         if !permissions.hasAccessibility { permissions.requestAccessibility() }
         if !permissions.hasInputMonitoring { permissions.requestInputMonitoring() }
+    }
+
+    /// Resolve the OpenAI key from the environment first (handy for dev), then
+    /// the Keychain.
+    static func openAIKey() -> String? {
+        if let env = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !env.isEmpty {
+            return env
+        }
+        return KeychainStore.get(account: KeychainStore.openAIKeyAccount)
     }
 
     // MARK: - Enable / pause
@@ -55,21 +73,19 @@ final class CueController {
 
     private func applyState() {
         if isEnabled {
-            // We use an active tap (so we can later swallow Tab/Esc), which is
-            // gated by Accessibility on macOS 26. Rather than guess which TCC
-            // permission applies across OS versions, just try: `start()` returns
-            // false if the tap can't be created, and the watch timer retries.
+            // Active tap (so we can swallow Tab/Esc); gated by Accessibility on
+            // macOS 26. `start()` returns false if the tap can't be created, and
+            // the watch timer retries once permission is granted.
             monitor.start()
         } else {
             monitor.stop()
             debouncer.cancel()
+            dismissSuggestion()
         }
     }
 
     // MARK: - Permission watch
 
-    /// Permissions are granted out-of-process (System Settings). Poll so we can
-    /// install the tap and refresh the menu the moment access is granted.
     private func startPermissionWatch() {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -83,31 +99,83 @@ final class CueController {
     // MARK: - Keystroke handling
 
     /// Called from the event tap for every keyDown. Returns true to swallow the
-    /// event (unused in Phase 2). Must be fast — no AX/network work here.
+    /// event. Must be fast — no AX/network work here.
     private func handleKeyDown(_ event: InputMonitor.KeyEvent) -> Bool {
         guard isEnabled else { return false }
-        // Command/Control chords are shortcuts, not typing — ignore them.
+
+        let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
+
+        if suggestionVisible {
+            if event.keyCode == KeyCode.tab && mods.isEmpty {
+                acceptSuggestion()
+                return true                 // consume Tab
+            }
+            if event.keyCode == KeyCode.escape {
+                dismissSuggestion()
+                return true                 // consume Esc
+            }
+            // Any other key makes the current suggestion stale.
+            dismissSuggestion()
+        }
+
+        // Command/Control chords are shortcuts, not typing.
         if event.flags.contains(.maskCommand) || event.flags.contains(.maskControl) {
             return false
         }
-        debouncer.call { [weak self] in self?.captureContext() }
+
+        debouncer.call { [weak self] in self?.captureAndComplete() }
         return false
     }
 
-    private func captureContext() {
+    private func acceptSuggestion() {
+        let text = currentSuggestion
+        dismissSuggestion()
+        injector.insert(text)
+    }
+
+    private func dismissSuggestion() {
+        engine.cancel()
+        if suggestionVisible {
+            overlay.hide()
+        }
+        suggestionVisible = false
+        currentSuggestion = ""
+    }
+
+    // MARK: - Capture → complete → present
+
+    private func captureAndComplete() {
+        guard isEnabled else { return }
         guard let state = reader.readFocusedText() else {
-            Log.debug("capture", "no focused editable text")
+            dismissSuggestion()
             return
         }
         let context = CompletionContext(state: state)
-        guard !context.isEmpty else { return }
+        guard !context.isEmpty else {
+            dismissSuggestion()
+            return
+        }
 
-        let before = context.textBeforeCaret.suffix(60).replacingOccurrences(of: "\n", with: "⏎")
-        let rect = context.caretScreenRect
-            .map { "(\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height)))" } ?? "nil"
-        Log.capture.debug("captured focus context")
-        Log.debug("capture", "app=\(context.appBundleID ?? "?") role=\(context.elementRole) caret=\(rect) before=…\(before)")
+        let caret = context.caretScreenRect
+        engine.complete(
+            context,
+            onUpdate: { [weak self] partial in
+                self?.present(partial, caret: caret)
+            },
+            onComplete: { [weak self] final in
+                if let final, !final.isEmpty {
+                    self?.present(final, caret: caret)
+                } else {
+                    self?.dismissSuggestion()
+                }
+            }
+        )
+    }
 
-        // Phase 4: request a completion and present the overlay here.
+    private func present(_ suggestion: String, caret: CGRect?) {
+        guard !suggestion.isEmpty else { return }
+        currentSuggestion = suggestion
+        suggestionVisible = true
+        overlay.show(suggestion, atCaretRect: caret)
     }
 }

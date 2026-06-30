@@ -109,6 +109,12 @@ private struct OpenAITab: View {
     @State private var keyDraft = ""
     @State private var savedFlash = false
 
+    enum TestStatus: Equatable {
+        case idle, running
+        case success(String), failure(String)
+    }
+    @State private var testStatus: TestStatus = .idle
+
     var body: some View {
         Form {
             Section("API key") {
@@ -150,9 +156,44 @@ private struct OpenAITab: View {
                 Text("gpt-4.1-nano is fastest and cheapest. Larger models improve quality at higher latency.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            Section("Connection") {
+                HStack {
+                    Button("Test connection") { Task { await runTest() } }
+                        .disabled(testStatus == .running)
+                    if testStatus == .running { ProgressView().controlSize(.small) }
+                    Spacer()
+                }
+                switch testStatus {
+                case .idle, .running:
+                    EmptyView()
+                case .success(let text):
+                    Label("Working — \"\(text)\"", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green).font(.caption)
+                case .failure(let message):
+                    Label(message, systemImage: "xmark.circle.fill")
+                        .foregroundStyle(.red).font(.caption)
+                }
+            }
         }
         .formStyle(.grouped)
         .onAppear { keyDraft = settings.storedAPIKey }
+    }
+
+    private func runTest() async {
+        testStatus = .running
+        let provider = OpenAIProvider(model: settings.model,
+                                      apiKey: { AppSettings.shared.effectiveAPIKey })
+        let context = CompletionContext(state: FocusedTextState(
+            value: "The sky is ", selectedRange: CFRange(location: 11, length: 0),
+            caretRect: nil, role: "AXTextField", bundleID: nil))
+        do {
+            let result = try await provider.complete(context)
+            let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
+            testStatus = .success(trimmed.isEmpty ? "connected" : trimmed)
+        } catch {
+            testStatus = .failure(error.localizedDescription)
+        }
     }
 }
 

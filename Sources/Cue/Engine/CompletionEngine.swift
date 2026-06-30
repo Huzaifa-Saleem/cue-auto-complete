@@ -14,6 +14,12 @@ final class CompletionEngine {
     private let cache = LRUCache<String, String>(capacity: 256)
     private var currentTask: Task<Void, Never>?
 
+    /// Monotonic request id. Every `complete`/`cancel` bumps it; callbacks that
+    /// hop to the main actor verify they're still current before delivering, so a
+    /// block already enqueued before cancellation can't re-show or clobber a
+    /// suggestion. Accessed on the main thread only.
+    private var generation = 0
+
     init(provider: CompletionProvider) {
         self.provider = provider
     }
@@ -25,8 +31,11 @@ final class CompletionEngine {
         onComplete: @escaping (String?) -> Void
     ) {
         currentTask?.cancel()
+        generation &+= 1
+        let gen = generation
 
         if let cached = cache.value(forKey: context.cacheKey) {
+            currentTask = nil
             if !cached.isEmpty { onUpdate(cached) }
             onComplete(cached.isEmpty ? nil : cached)
             return
@@ -40,13 +49,17 @@ final class CompletionEngine {
                     if Task.isCancelled { return }
                     accumulated = partial
                     let value = partial
-                    await MainActor.run { onUpdate(value) }
+                    await MainActor.run { [weak self] in
+                        guard let self, self.generation == gen else { return }
+                        onUpdate(value)
+                    }
                 }
                 if Task.isCancelled { return }
                 let final = accumulated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     ? "" : accumulated
                 await MainActor.run { [weak self] in
-                    self?.cache.set(final, forKey: context.cacheKey)
+                    guard let self, self.generation == gen else { return }
+                    self.cache.set(final, forKey: context.cacheKey)
                     onComplete(final.isEmpty ? nil : final)
                 }
             } catch is CancellationError {
@@ -54,8 +67,9 @@ final class CompletionEngine {
             } catch {
                 Log.engine.error("completion failed: \(error.localizedDescription, privacy: .public)")
                 Log.debug("engine", "completion failed: \(error.localizedDescription)")
-                if !Task.isCancelled {
-                    await MainActor.run { onComplete(nil) }
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    onComplete(nil)
                 }
             }
         }
@@ -64,5 +78,7 @@ final class CompletionEngine {
     func cancel() {
         currentTask?.cancel()
         currentTask = nil
+        // Invalidate any callbacks already enqueued by the cancelled task.
+        generation &+= 1
     }
 }

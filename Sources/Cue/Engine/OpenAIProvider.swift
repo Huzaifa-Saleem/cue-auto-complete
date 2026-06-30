@@ -11,13 +11,21 @@ final class OpenAIProvider: CompletionProvider {
     let displayName = "OpenAI"
 
     /// Mutable so the model can be changed from settings without rebuilding.
-    var model: String
+    /// Set on the main thread and read on the request's background task, so the
+    /// access is serialized with a lock to avoid a torn read of the String.
+    var model: String {
+        get { modelLock.lock(); defer { modelLock.unlock() }; return _model }
+        set { modelLock.lock(); _model = newValue; modelLock.unlock() }
+    }
+    private var _model: String
+    private let modelLock = NSLock()
+
     private let apiKey: () -> String?
     private let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
     private let maxTokens: Int
 
     init(model: String = "gpt-4.1-nano", maxTokens: Int = 24, apiKey: @escaping () -> String?) {
-        self.model = model
+        self._model = model
         self.maxTokens = maxTokens
         self.apiKey = apiKey
     }

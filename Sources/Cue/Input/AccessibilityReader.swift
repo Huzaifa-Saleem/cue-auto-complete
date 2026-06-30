@@ -62,7 +62,8 @@ final class AccessibilityReader {
         let err = AXUIElementCopyAttributeValue(
             systemWide, kAXFocusedUIElementAttribute as CFString, &focused
         )
-        guard err == .success, let focused else { return nil }
+        guard err == .success, let focused,
+              CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
         return (focused as! AXUIElement)
     }
 
@@ -74,6 +75,9 @@ final class AccessibilityReader {
     private func coaxAccessibilityTree(for element: AXUIElement) {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success, !coaxedPIDs.contains(pid) else { return }
+        // Bound the set; clearing occasionally also lets a reused pid (old process
+        // quit, new one assigned the same pid) get coaxed again.
+        if coaxedPIDs.count >= 128 { coaxedPIDs.removeAll(keepingCapacity: true) }
         coaxedPIDs.insert(pid)
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
@@ -92,7 +96,8 @@ final class AccessibilityReader {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             element, kAXSelectedTextRangeAttribute as CFString, &value
-        ) == .success, let value else { return nil }
+        ) == .success, let value,
+            CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
 
         let axValue = value as! AXValue
         guard AXValueGetType(axValue) == .cfRange else { return nil }
@@ -118,7 +123,8 @@ final class AccessibilityReader {
             axRange,
             &bounds
         )
-        guard err == .success, let bounds else { return nil }
+        guard err == .success, let bounds,
+              CFGetTypeID(bounds) == AXValueGetTypeID() else { return nil }
 
         let axBounds = bounds as! AXValue
         guard AXValueGetType(axBounds) == .cgRect else { return nil }

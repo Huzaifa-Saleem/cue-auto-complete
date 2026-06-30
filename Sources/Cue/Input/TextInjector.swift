@@ -31,7 +31,7 @@ final class TextInjector {
             let units = Array(text.utf16)
             var index = 0
             while index < units.count {
-                let end = min(index + chunkSize, units.count)
+                let end = Self.chunkEnd(units: units, start: index, maxLength: chunkSize)
                 let chunk = Array(units[index..<end])
                 Self.post(chunk, keyDown: true)
                 Self.post(chunk, keyDown: false)
@@ -41,6 +41,18 @@ final class TextInjector {
                 }
             }
         }
+    }
+
+    /// End index (exclusive) for a UTF-16 chunk starting at `start`, never
+    /// splitting a surrogate pair: if the boundary would fall between a leading
+    /// and trailing surrogate, back up one so the pair stays together in the
+    /// next chunk.
+    static func chunkEnd(units: [UniChar], start: Int, maxLength: Int) -> Int {
+        var end = min(start + maxLength, units.count)
+        if end < units.count, end - 1 > start, (0xD800...0xDBFF).contains(units[end - 1]) {
+            end -= 1
+        }
+        return end
     }
 
     private static func post(_ unicode: [UniChar], keyDown: Bool) {

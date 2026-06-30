@@ -161,8 +161,14 @@ final class CueController {
 
         if suggestionVisible {
             if event.keyCode == KeyCode.tab && mods.isEmpty {
-                acceptSuggestion()
-                return true                 // consume Tab
+                // Only consume Tab if we can actually inject; otherwise let it
+                // pass through so the user's Tab isn't silently eaten.
+                if injector.canInject {
+                    acceptSuggestion()
+                    return true             // consume Tab
+                }
+                dismissSuggestion()
+                return false
             }
             if event.keyCode == KeyCode.escape {
                 dismissSuggestion()

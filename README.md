@@ -14,9 +14,19 @@ Press <kbd>Tab</kbd> to accept. That's it.
 
 ---
 
-> **Status: early development.** Cue is being built feature-by-feature in the open.
-> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and
-> [docs/ROADMAP.md](docs/ROADMAP.md) for what's done and what's next.
+> **Status: working v0.1.** The full pipeline is in place — capture → suggest →
+> Tab-to-accept — with both a cloud (OpenAI) and an on-device (Apple
+> Intelligence) engine, a native settings window, and an app icon. Add a key (or
+> enable Apple Intelligence), grant Accessibility, and it runs. See
+> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design,
+> [docs/ROADMAP.md](docs/ROADMAP.md) for status, and
+> [docs/TESTING.md](docs/TESTING.md) to try it.
+>
+> **What works today:** system-wide capture via Accessibility + a keystroke tap;
+> streaming completions (OpenAI `gpt-4.1-nano` or the on-device model); a
+> caret-anchored ghost-text overlay; Tab to accept / Esc to dismiss; app-aware
+> prompting; per-app exclusions; secure-field and mid-word guards; a tabbed
+> Settings window with Keychain-backed key storage.
 
 ## Why Cue
 

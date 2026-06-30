@@ -174,6 +174,19 @@ final class CueController {
                 dismissSuggestion()
                 return true                 // consume Esc
             }
+            // Type-through: if the user typed the start of the suggestion, shrink
+            // it instead of dismissing — accept word-by-word with no new request.
+            if mods.subtracting(.maskShift).isEmpty,
+               let typed = event.characters, !typed.isEmpty,
+               let remainder = PrefixAccept.remainder(suggestion: currentSuggestion, typed: typed) {
+                if remainder.isEmpty {
+                    dismissSuggestion()
+                } else {
+                    currentSuggestion = remainder
+                    reanchor(remainder)
+                }
+                return false                // let the typed character through
+            }
             // Any other key makes the current suggestion stale.
             dismissSuggestion()
         }
@@ -242,5 +255,18 @@ final class CueController {
         currentSuggestion = suggestion
         suggestionVisible = true
         overlay.show(suggestion, atCaretRect: caret)
+    }
+
+    /// After the user types a character into a suggestion, update the text now
+    /// and re-anchor at the moved caret on the next runloop (once the app has
+    /// inserted the character). No completion request is made.
+    private func reanchor(_ text: String) {
+        overlay.update(text)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.suggestionVisible, self.currentSuggestion == text else { return }
+            guard let state = self.reader.readFocusedText() else { return }
+            let caret = CompletionContext(state: state).caretScreenRect
+            self.overlay.show(text, atCaretRect: caret)
+        }
     }
 }

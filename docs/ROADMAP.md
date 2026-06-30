@@ -55,9 +55,9 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [x] Suffix awareness (don't repeat text after the cursor)
 - [x] Electron AX coaxing (`AXManualAccessibility`) for Slack/VS Code/etc.
 - [x] Mid-word guard (suppress suggestions inside an existing word)
+- [x] Prefix-accept (type into a suggestion and it shrinks; no new request)
 - [ ] Cross-element context (previous chat messages) — future
 - [ ] Optional screenshot/OCR visual context — future
-- [ ] Prefix-accept (keep suggestion while typing into it) — future
 
 ## Later / maybe
 - [ ] Distribution: notarized DMG, auto-update

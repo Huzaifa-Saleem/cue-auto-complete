@@ -9,10 +9,10 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [x] Roadmap
 
 ## Phase 1 — Menu-bar scaffold
-- [ ] `Package.swift` (SPM executable, AppKit)
-- [ ] Menu-bar app (`NSStatusItem`) skeleton, accessory activation policy
-- [ ] Menu with status, enable toggle, settings, quit
-- [ ] `build_app.sh` — assemble + ad-hoc sign a `.app` bundle, `--run`
+- [x] `Package.swift` (SPM executable, AppKit)
+- [x] Menu-bar app (`NSStatusItem`) skeleton, accessory activation policy
+- [x] Menu with status, enable toggle, settings, quit
+- [x] `build_app.sh` — assemble + ad-hoc sign a `.app` bundle, `--run`
 
 ## Phase 2 — Input capture
 - [ ] Permissions manager (Accessibility + Input Monitoring) + onboarding

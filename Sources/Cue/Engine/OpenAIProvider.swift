@@ -71,7 +71,7 @@ final class OpenAIProvider: CompletionProvider {
         [
             "model": model,
             "messages": [
-                ["role": "system", "content": Prompts.system],
+                ["role": "system", "content": Prompts.system(for: context)],
                 ["role": "user", "content": Prompts.user(context)]
             ],
             "max_tokens": maxTokens,

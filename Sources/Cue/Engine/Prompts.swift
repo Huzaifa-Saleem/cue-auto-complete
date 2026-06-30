@@ -3,15 +3,26 @@ import Foundation
 /// Shared prompt text and output cleanup used by every completion provider, so
 /// cloud and on-device engines behave consistently.
 enum Prompts {
-    static let system = """
+    static let base = """
     You are an inline autocomplete engine. Continue the user's text from exactly \
     where it ends. Output ONLY the continuation — no quotes, no preamble, no \
     restating prior text. Continue at most one short phrase or sentence. If the \
     text already ends a complete thought, return an empty string.
     """
 
+    /// App- and context-aware system prompt: tells the model what kind of text
+    /// the user is writing and whether text already follows the cursor.
+    static func system(for context: CompletionContext) -> String {
+        var prompt = base
+        prompt += " The user is writing \(AppContextHint.describe(context.appBundleID, role: context.elementRole))."
+        if !context.textAfterCaret.isEmpty {
+            prompt += " Some text already follows the cursor; do not repeat it."
+        }
+        return prompt
+    }
+
     /// The user/content portion: the text up to the caret. (Continuation beats
-    /// fill-in-the-middle on chat models; suffix awareness is added in Phase 7.)
+    /// fill-in-the-middle on chat models.)
     static func user(_ context: CompletionContext) -> String {
         context.textBeforeCaret
     }

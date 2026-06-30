@@ -51,10 +51,13 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [ ] Global toggle hotkey, overlay Tab-hint affordance (later polish)
 
 ## Phase 7 — Context enrichment
-- [ ] Previous-message / paragraph context
-- [ ] App-aware prompting (tone per app)
-- [ ] Optional screenshot/OCR context
-- [ ] Accuracy tuning & evaluation
+- [x] App-aware prompting (tone/format per app: chat, email, code, shell, …)
+- [x] Suffix awareness (don't repeat text after the cursor)
+- [x] Electron AX coaxing (`AXManualAccessibility`) for Slack/VS Code/etc.
+- [x] Mid-word guard (suppress suggestions inside an existing word)
+- [ ] Cross-element context (previous chat messages) — future
+- [ ] Optional screenshot/OCR visual context — future
+- [ ] Prefix-accept (keep suggestion while typing into it) — future
 
 ## Later / maybe
 - [ ] Distribution: notarized DMG, auto-update

@@ -24,6 +24,14 @@ struct CompletionContext: Equatable {
     var isEmpty: Bool {
         textBeforeCaret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+
+    /// True when the caret sits inside an existing word (a letter/number follows
+    /// it). Completing there inserts into the middle of a word, which is almost
+    /// always wrong, so we suppress suggestions in that case.
+    var caretSplitsWord: Bool {
+        guard let next = textAfterCaret.first else { return false }
+        return next.isLetter || next.isNumber
+    }
 }
 
 extension CompletionContext {

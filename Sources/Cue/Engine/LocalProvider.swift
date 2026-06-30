@@ -52,7 +52,7 @@ final class LocalProvider: CompletionProvider {
     func prewarm() {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), Self.isAvailable {
-            let session = LanguageModelSession(instructions: Prompts.system)
+            let session = LanguageModelSession(instructions: Prompts.base)
             session.prewarm()
             warmSession = session
         }
@@ -70,7 +70,7 @@ final class LocalProvider: CompletionProvider {
                     do {
                         // A fresh, stateless session per request avoids transcript
                         // growth (and the 4k-token context limit) across edits.
-                        let session = LanguageModelSession(instructions: Prompts.system)
+                        let session = LanguageModelSession(instructions: Prompts.system(for: context))
                         let options = GenerationOptions(temperature: 0.3, maximumResponseTokens: 24)
                         for try await snapshot in session.streamResponse(to: Prompt(prompt), options: options) {
                             if Task.isCancelled { break }

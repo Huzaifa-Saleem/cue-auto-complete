@@ -24,11 +24,13 @@ struct FocusedTextState {
 final class AccessibilityReader {
 
     private let systemWide = AXUIElementCreateSystemWide()
+    private var coaxedPIDs = Set<pid_t>()
 
     /// Reads the current focused text element, or nil if there isn't an editable
     /// one (or it's a secure field, or AX text isn't exposed).
     func readFocusedText() -> FocusedTextState? {
         guard let element = focusedElement() else { return nil }
+        coaxAccessibilityTree(for: element)
 
         let role = string(element, kAXRoleAttribute) ?? ""
         let subrole = string(element, kAXSubroleAttribute) ?? ""
@@ -62,6 +64,19 @@ final class AccessibilityReader {
         )
         guard err == .success, let focused else { return nil }
         return (focused as! AXUIElement)
+    }
+
+    /// Electron apps (Slack, VS Code, Discord, …) build their accessibility tree
+    /// lazily and expose nothing until a client asks for it. Setting
+    /// `AXManualAccessibility` on the app element once per process coaxes them
+    /// into exposing editable text. The tree materializes asynchronously, so the
+    /// benefit shows up on subsequent keystrokes, not necessarily this one.
+    private func coaxAccessibilityTree(for element: AXUIElement) {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success, !coaxedPIDs.contains(pid) else { return }
+        coaxedPIDs.insert(pid)
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
     // MARK: - Attribute helpers

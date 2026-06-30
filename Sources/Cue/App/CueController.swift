@@ -210,7 +210,7 @@ final class CueController {
             return
         }
         let context = CompletionContext(state: state)
-        guard !context.isEmpty else {
+        guard !context.isEmpty, !context.caretSplitsWord else {
             dismissSuggestion()
             return
         }

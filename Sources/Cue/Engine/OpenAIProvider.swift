@@ -53,7 +53,7 @@ final class OpenAIProvider: CompletionProvider {
                               let delta = chunk.choices.first?.delta.content, !delta.isEmpty
                         else { continue }
                         accumulated += delta
-                        continuation.yield(Self.sanitize(accumulated))
+                        continuation.yield(Prompts.sanitize(accumulated))
                     }
                     continuation.finish()
                 } catch {
@@ -70,8 +70,8 @@ final class OpenAIProvider: CompletionProvider {
         [
             "model": model,
             "messages": [
-                ["role": "system", "content": Self.systemPrompt],
-                ["role": "user", "content": Self.userPrompt(context)]
+                ["role": "system", "content": Prompts.system],
+                ["role": "user", "content": Prompts.user(context)]
             ],
             "max_tokens": maxTokens,
             "temperature": 0.3,
@@ -79,31 +79,6 @@ final class OpenAIProvider: CompletionProvider {
             "store": false,
             "stop": ["\n"]
         ]
-    }
-
-    static let systemPrompt = """
-    You are an inline autocomplete engine. Continue the user's text from exactly \
-    where it ends. Output ONLY the continuation — no quotes, no preamble, no \
-    restating prior text. Continue at most one short phrase or sentence. If the \
-    text already ends a complete thought, return an empty string.
-    """
-
-    static func userPrompt(_ context: CompletionContext) -> String {
-        // Continuation prompt: provide the text up to the caret. Surrounding
-        // suffix is omitted for now (continuation beats FIM on chat models).
-        context.textBeforeCaret
-    }
-
-    /// Light cleanup: drop a leading newline and strip wrapping quotes if the
-    /// model added them despite instructions. Leading spaces are preserved
-    /// because the continuation often begins mid-word.
-    static func sanitize(_ text: String) -> String {
-        var result = text
-        if result.hasPrefix("\n") { result.removeFirst() }
-        if result.count >= 2, result.hasPrefix("\""), result.hasSuffix("\"") {
-            result = String(result.dropFirst().dropLast())
-        }
-        return result
     }
 
     // MARK: - Stream decoding

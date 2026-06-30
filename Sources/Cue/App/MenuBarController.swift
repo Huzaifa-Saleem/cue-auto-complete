@@ -71,10 +71,34 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(enable)
         menu.addItem(.separator())
 
+        addEngineSection(to: menu, controller: controller)
+        menu.addItem(.separator())
+
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(item("About \(AppInfo.name)", #selector(showAbout)))
         menu.addItem(.separator())
         menu.addItem(item("Quit \(AppInfo.name)", #selector(quit), key: "q"))
+    }
+
+    private func addEngineSection(to menu: NSMenu, controller: CueController) {
+        let header = NSMenuItem(title: "Suggestion engine", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+
+        let openAI = item("OpenAI (cloud)", #selector(selectOpenAIEngine))
+        openAI.state = controller.engineChoice == .openai ? .on : .off
+        menu.addItem(openAI)
+
+        let local = item("On-device (Apple)", #selector(selectLocalEngine))
+        local.state = controller.engineChoice == .local ? .on : .off
+        switch controller.localEngineAvailability {
+        case .available:
+            local.isEnabled = true
+        case .unavailable(let reason):
+            local.isEnabled = false
+            local.toolTip = reason
+        }
+        menu.addItem(local)
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -96,6 +120,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func toggleEnabled() {
         controller?.toggleEnabled()
         refresh()
+    }
+
+    @objc private func selectOpenAIEngine() {
+        controller?.setEngine(.openai)
+    }
+
+    @objc private func selectLocalEngine() {
+        controller?.setEngine(.local)
     }
 
     @objc private func grantAccessibility() {

@@ -10,7 +10,15 @@ import AppKit
 final class CueController {
 
     private let enabledDefaultsKey = "CueSuggestionsEnabled"
+    private let engineDefaultsKey = "CueEngineChoice"
     private(set) var isEnabled: Bool
+
+    /// Which completion backend to use.
+    enum EngineChoice: String {
+        case openai
+        case local
+    }
+    private(set) var engineChoice: EngineChoice
 
     let permissions = PermissionsManager()
     private let reader = AccessibilityReader()
@@ -19,6 +27,8 @@ final class CueController {
     private let overlay = OverlayController()
     private let injector = TextInjector()
     private let engine: CompletionEngine
+    private let openAIProvider: OpenAIProvider
+    private let localProvider = LocalProvider()
 
     private var menuBar: MenuBarController!
     private var permissionTimer: Timer?
@@ -33,8 +43,17 @@ final class CueController {
         }
         isEnabled = UserDefaults.standard.bool(forKey: enabledDefaultsKey)
 
-        let provider = OpenAIProvider(apiKey: Self.openAIKey)
-        engine = CompletionEngine(provider: provider)
+        openAIProvider = OpenAIProvider(apiKey: Self.openAIKey)
+
+        // Resolve the saved engine choice, defaulting to OpenAI. Fall back to
+        // OpenAI if "local" was chosen but Apple Intelligence isn't available.
+        var choice = UserDefaults.standard.string(forKey: engineDefaultsKey)
+            .flatMap(EngineChoice.init) ?? .openai
+        if choice == .local && !LocalProvider.isAvailable { choice = .openai }
+        engineChoice = choice
+
+        engine = CompletionEngine(provider: openAIProvider)
+        engine.provider = (choice == .local) ? localProvider : openAIProvider
 
         monitor.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event) ?? false
@@ -44,8 +63,27 @@ final class CueController {
         applyState()
         startPermissionWatch()
 
+        if choice == .local { localProvider.prewarm() }
+
         if !permissions.hasAccessibility { permissions.requestAccessibility() }
         if !permissions.hasInputMonitoring { permissions.requestInputMonitoring() }
+    }
+
+    // MARK: - Engine choice
+
+    /// Whether the on-device engine can be selected right now.
+    var localEngineAvailability: LocalProvider.Availability { LocalProvider.availability }
+
+    func setEngine(_ choice: EngineChoice) {
+        if choice == .local && !LocalProvider.isAvailable { return }
+        guard choice != engineChoice else { return }
+        engineChoice = choice
+        UserDefaults.standard.set(choice.rawValue, forKey: engineDefaultsKey)
+        engine.cancel()
+        engine.provider = (choice == .local) ? localProvider : openAIProvider
+        if choice == .local { localProvider.prewarm() }
+        dismissSuggestion()
+        menuBar.refresh()
     }
 
     /// Resolve the OpenAI key from the environment first (handy for dev), then

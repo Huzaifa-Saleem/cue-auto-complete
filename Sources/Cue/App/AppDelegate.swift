@@ -45,7 +45,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var testEngine: CompletionEngine?
 
     private func runCompletionTest(prompt: String) {
-        let provider = OpenAIProvider(apiKey: CueController.openAIKey)
+        let useLocal = ProcessInfo.processInfo.environment["CUE_ENGINE"] == "local"
+        let provider: CompletionProvider = useLocal
+            ? LocalProvider()
+            : OpenAIProvider(apiKey: CueController.openAIKey)
+        FileHandle.standardError.write(Data(
+            "COMPLETE_TEST engine=\(provider.displayName) localAvailable=\(LocalProvider.availability)\n".utf8))
         let engine = CompletionEngine(provider: provider)
         testEngine = engine
         let context = CompletionContext(

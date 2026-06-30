@@ -1,0 +1,30 @@
+import Foundation
+
+/// Shared prompt text and output cleanup used by every completion provider, so
+/// cloud and on-device engines behave consistently.
+enum Prompts {
+    static let system = """
+    You are an inline autocomplete engine. Continue the user's text from exactly \
+    where it ends. Output ONLY the continuation — no quotes, no preamble, no \
+    restating prior text. Continue at most one short phrase or sentence. If the \
+    text already ends a complete thought, return an empty string.
+    """
+
+    /// The user/content portion: the text up to the caret. (Continuation beats
+    /// fill-in-the-middle on chat models; suffix awareness is added in Phase 7.)
+    static func user(_ context: CompletionContext) -> String {
+        context.textBeforeCaret
+    }
+
+    /// Drop a leading newline and strip wrapping quotes the model may add despite
+    /// instructions. Leading spaces are preserved (continuations often begin
+    /// mid-word, after a space).
+    static func sanitize(_ text: String) -> String {
+        var result = text
+        if result.hasPrefix("\n") { result.removeFirst() }
+        if result.count >= 2, result.hasPrefix("\""), result.hasSuffix("\"") {
+            result = String(result.dropFirst().dropLast())
+        }
+        return result
+    }
+}

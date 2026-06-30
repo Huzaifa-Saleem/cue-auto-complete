@@ -36,9 +36,10 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [x] Keychain key storage + env override; completion self-test mode
 
 ## Phase 5 — Local model
-- [ ] `LocalProvider` (Apple Foundation Models on macOS 26, else MLX small model)
-- [ ] Engine selection (cloud / local / auto)
-- [ ] Model download/management UX if needed
+- [x] `LocalProvider` (Apple FoundationModels, on-device, streaming)
+- [x] Availability detection + graceful fallback to OpenAI
+- [x] Engine selection in the menu (OpenAI / On-device), persisted; prewarm
+- [ ] MLX small-model fallback for non-Apple-Intelligence Macs (optional/future)
 
 ## Phase 6 — Settings & polish
 - [ ] SwiftUI settings window

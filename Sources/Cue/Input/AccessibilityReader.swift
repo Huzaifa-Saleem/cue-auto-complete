@@ -1,0 +1,114 @@
+import AppKit
+import ApplicationServices
+
+/// A snapshot of the focused editable text element.
+struct FocusedTextState {
+    /// Full text contents of the focused element.
+    let value: String
+    /// Caret / selection range, in UTF-16 offsets into `value`.
+    let selectedRange: CFRange
+    /// Screen rectangle of the caret (top-left origin, Quartz coords). May be nil
+    /// if the app doesn't expose bounds-for-range.
+    let caretRect: CGRect?
+    /// AX role (e.g. "AXTextField", "AXTextArea").
+    let role: String
+    /// Bundle id of the frontmost app, for app-aware behavior.
+    let bundleID: String?
+}
+
+/// Reads the system-wide focused UI element via the Accessibility API to extract
+/// the text being edited and where the caret is on screen.
+///
+/// Requires Accessibility permission. Secure (password) fields are deliberately
+/// never read.
+final class AccessibilityReader {
+
+    private let systemWide = AXUIElementCreateSystemWide()
+
+    /// Reads the current focused text element, or nil if there isn't an editable
+    /// one (or it's a secure field, or AX text isn't exposed).
+    func readFocusedText() -> FocusedTextState? {
+        guard let element = focusedElement() else { return nil }
+
+        let role = string(element, kAXRoleAttribute) ?? ""
+        let subrole = string(element, kAXSubroleAttribute) ?? ""
+
+        // Never read secure text fields.
+        if subrole == "AXSecureTextField" || role == "AXSecureTextField" {
+            return nil
+        }
+
+        guard let value = string(element, kAXValueAttribute) else { return nil }
+
+        let range = selectedRange(element)
+            ?? CFRange(location: value.utf16.count, length: 0)
+        let caret = caretRect(element, near: range)
+        let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+
+        return FocusedTextState(
+            value: value,
+            selectedRange: range,
+            caretRect: caret,
+            role: role,
+            bundleID: bundleID
+        )
+    }
+
+    /// The currently focused AX element, system-wide.
+    func focusedElement() -> AXUIElement? {
+        var focused: CFTypeRef?
+        let err = AXUIElementCopyAttributeValue(
+            systemWide, kAXFocusedUIElementAttribute as CFString, &focused
+        )
+        guard err == .success, let focused else { return nil }
+        return (focused as! AXUIElement)
+    }
+
+    // MARK: - Attribute helpers
+
+    private func string(_ element: AXUIElement, _ attribute: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+              let value else { return nil }
+        return value as? String
+    }
+
+    private func selectedRange(_ element: AXUIElement) -> CFRange? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            element, kAXSelectedTextRangeAttribute as CFString, &value
+        ) == .success, let value else { return nil }
+
+        let axValue = value as! AXValue
+        guard AXValueGetType(axValue) == .cfRange else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(axValue, .cfRange, &range) else { return nil }
+        return range
+    }
+
+    /// Screen rect of the caret, derived from a (possibly zero-length) range.
+    private func caretRect(_ element: AXUIElement, near range: CFRange) -> CGRect? {
+        // Bounds for a zero-length range can be empty; ask for at least 1 unit so
+        // we get a usable rectangle to anchor the overlay to. If the caret is at
+        // the very end, anchor off the preceding character instead.
+        let location = max(range.location - (range.length == 0 ? 1 : 0), 0)
+        var probe = CFRange(location: location, length: max(range.length, 1))
+
+        guard let axRange = AXValueCreate(.cfRange, &probe) else { return nil }
+
+        var bounds: CFTypeRef?
+        let err = AXUIElementCopyParameterizedAttributeValue(
+            element,
+            kAXBoundsForRangeParameterizedAttribute as CFString,
+            axRange,
+            &bounds
+        )
+        guard err == .success, let bounds else { return nil }
+
+        let axBounds = bounds as! AXValue
+        guard AXValueGetType(axBounds) == .cgRect else { return nil }
+        var rect = CGRect.zero
+        guard AXValueGetValue(axBounds, .cgRect, &rect) else { return nil }
+        return rect
+    }
+}

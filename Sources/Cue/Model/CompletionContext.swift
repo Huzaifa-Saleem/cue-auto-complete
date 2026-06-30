@@ -1,0 +1,52 @@
+import CoreGraphics
+import Foundation
+
+/// Everything a completion provider needs to suggest the next text, derived from
+/// a `FocusedTextState`. This is the unit of work passed to the engine.
+struct CompletionContext: Equatable {
+    /// Text immediately to the left of the caret (what the user has written).
+    let textBeforeCaret: String
+    /// Text to the right of the caret (for fill-in-the-middle awareness).
+    let textAfterCaret: String
+    /// Bundle id of the app being typed into, for tone/format adaptation.
+    let appBundleID: String?
+    /// AX role of the focused element.
+    let elementRole: String
+    /// Caret rectangle in screen coordinates (top-left origin), if known.
+    let caretScreenRect: CGRect?
+
+    /// A stable key for caching, independent of caret geometry.
+    var cacheKey: String {
+        "\(appBundleID ?? "?")|\(elementRole)|\(textBeforeCaret)\u{1F}\(textAfterCaret)"
+    }
+
+    /// True when there's nothing meaningful to complete from.
+    var isEmpty: Bool {
+        textBeforeCaret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+extension CompletionContext {
+    /// Build a context from a focused-text snapshot, splitting the value at the
+    /// caret. Caps the amount of surrounding text so requests stay small/fast.
+    init(state: FocusedTextState, maxBefore: Int = 2000, maxAfter: Int = 500) {
+        let (before, after) = Self.split(state.value, atUTF16Offset: state.selectedRange.location)
+        self.textBeforeCaret = String(before.suffix(maxBefore))
+        self.textAfterCaret = String(after.prefix(maxAfter))
+        self.appBundleID = state.bundleID
+        self.elementRole = state.role
+        self.caretScreenRect = state.caretRect
+    }
+
+    /// Split a string at a UTF-16 offset into (before, after). Falls back to
+    /// (whole, "") if the offset is out of range or splits a surrogate pair.
+    static func split(_ string: String, atUTF16Offset offset: Int) -> (Substring, Substring) {
+        let utf16 = string.utf16
+        guard offset >= 0,
+              let u16Index = utf16.index(utf16.startIndex, offsetBy: offset, limitedBy: utf16.endIndex),
+              let index = u16Index.samePosition(in: string) else {
+            return (Substring(string), Substring())
+        }
+        return (string[..<index], string[index...])
+    }
+}

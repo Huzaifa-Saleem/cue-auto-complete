@@ -1,129 +1,114 @@
 import AppKit
 
-/// Owns the menu-bar status item and the app's top-level menu.
-///
-/// In Phase 1 this is mostly chrome: an enable/disable toggle, a settings entry
-/// point, about, and quit. Later phases wire the toggle to the live suggestion
-/// pipeline and replace the placeholder settings action with a real window.
-final class MenuBarController: NSObject {
+/// Owns the menu-bar status item and the app's top-level menu. The menu is
+/// rebuilt each time it opens (`menuNeedsUpdate`) so it always reflects current
+/// enabled and permission state.
+final class MenuBarController: NSObject, NSMenuDelegate {
+
+    private weak var controller: CueController?
     private let statusItem: NSStatusItem
-    private let enabledDefaultsKey = "CueSuggestionsEnabled"
 
-    private var isEnabled: Bool {
-        didSet {
-            UserDefaults.standard.set(isEnabled, forKey: enabledDefaultsKey)
-            refresh()
-        }
-    }
-
-    override init() {
+    init(controller: CueController) {
+        self.controller = controller
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        // Default to enabled on first launch.
-        if UserDefaults.standard.object(forKey: enabledDefaultsKey) == nil {
-            UserDefaults.standard.set(true, forKey: enabledDefaultsKey)
-        }
-        isEnabled = UserDefaults.standard.bool(forKey: enabledDefaultsKey)
         super.init()
         configureButton()
-        statusItem.menu = makeMenu()
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        statusItem.menu = menu
         refresh()
     }
 
-    // MARK: - Status item
+    // MARK: - Status item appearance
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
-        button.image = symbolImage()
+        let image = NSImage(systemSymbolName: "text.cursor", accessibilityDescription: AppInfo.name)
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        button.image = image?.withSymbolConfiguration(config)
         button.image?.isTemplate = true
         button.toolTip = "\(AppInfo.name) — \(AppInfo.tagline)"
     }
 
-    private func symbolImage() -> NSImage? {
-        // A single glyph; enabled/paused state is conveyed via `appearsDisabled`.
-        let image = NSImage(systemSymbolName: "text.cursor", accessibilityDescription: AppInfo.name)
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-        return image?.withSymbolConfiguration(config)
+    /// Update the status-item glyph to reflect active / paused / needs-permission.
+    func refresh() {
+        guard let button = statusItem.button else { return }
+        let healthy = (controller?.isEnabled ?? false) && (controller?.permissions.allGranted ?? false)
+        button.appearsDisabled = !healthy
     }
 
-    private func refresh() {
-        configureButton()
-        statusItem.button?.appearsDisabled = !isEnabled
-        rebuildMenuState()
-    }
+    // MARK: - Menu construction
 
-    // MARK: - Menu
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard let controller else { return }
 
-    private var enableItem: NSMenuItem?
-    private var statusHeaderItem: NSMenuItem?
-
-    private func makeMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-
-        let header = NSMenuItem(title: statusHeaderTitle(), action: nil, keyEquivalent: "")
+        let header = NSMenuItem(
+            title: controller.isEnabled ? "\(AppInfo.name) is active" : "\(AppInfo.name) is paused",
+            action: nil, keyEquivalent: ""
+        )
         header.isEnabled = false
-        statusHeaderItem = header
         menu.addItem(header)
-
         menu.addItem(.separator())
 
-        let enable = NSMenuItem(
-            title: "Enable Suggestions",
-            action: #selector(toggleEnabled),
-            keyEquivalent: ""
-        )
-        enable.target = self
-        enableItem = enable
+        // Permission warnings, only shown when something is missing.
+        var showedWarning = false
+        if !controller.permissions.hasAccessibility {
+            menu.addItem(warning("Grant Accessibility access…", #selector(grantAccessibility)))
+            showedWarning = true
+        }
+        if !controller.permissions.hasInputMonitoring {
+            menu.addItem(warning("Grant Input Monitoring access…", #selector(grantInputMonitoring)))
+            showedWarning = true
+        }
+        if showedWarning {
+            menu.addItem(.separator())
+        }
+
+        let enable = item("Enable Suggestions", #selector(toggleEnabled))
+        enable.state = controller.isEnabled ? .on : .off
         menu.addItem(enable)
-
         menu.addItem(.separator())
 
-        let settings = NSMenuItem(
-            title: "Settings…",
-            action: #selector(openSettings),
-            keyEquivalent: ","
-        )
-        settings.target = self
-        menu.addItem(settings)
-
-        let about = NSMenuItem(
-            title: "About \(AppInfo.name)",
-            action: #selector(showAbout),
-            keyEquivalent: ""
-        )
-        about.target = self
-        menu.addItem(about)
-
+        menu.addItem(item("Settings…", #selector(openSettings), key: ","))
+        menu.addItem(item("About \(AppInfo.name)", #selector(showAbout)))
         menu.addItem(.separator())
-
-        let quit = NSMenuItem(
-            title: "Quit \(AppInfo.name)",
-            action: #selector(quit),
-            keyEquivalent: "q"
-        )
-        quit.target = self
-        menu.addItem(quit)
-
-        return menu
+        menu.addItem(item("Quit \(AppInfo.name)", #selector(quit), key: "q"))
     }
 
-    private func statusHeaderTitle() -> String {
-        isEnabled ? "\(AppInfo.name) is active" : "\(AppInfo.name) is paused"
+    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
     }
 
-    private func rebuildMenuState() {
-        statusHeaderItem?.title = statusHeaderTitle()
-        enableItem?.state = isEnabled ? .on : .off
+    private func warning(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = self.item(title, action)
+        let image = NSImage(systemSymbolName: "exclamationmark.triangle.fill",
+                            accessibilityDescription: "Warning")
+        item.image = image
+        return item
     }
 
     // MARK: - Actions
 
     @objc private func toggleEnabled() {
-        isEnabled.toggle()
+        controller?.toggleEnabled()
+        refresh()
+    }
+
+    @objc private func grantAccessibility() {
+        controller?.permissions.requestAccessibility()
+        controller?.permissions.openAccessibilitySettings()
+    }
+
+    @objc private func grantInputMonitoring() {
+        controller?.permissions.requestInputMonitoring()
+        controller?.permissions.openInputMonitoringSettings()
     }
 
     @objc private func openSettings() {
-        // Placeholder until the real settings window lands in Phase 6.
         let alert = NSAlert()
         alert.messageText = "Settings are coming soon"
         alert.informativeText = """

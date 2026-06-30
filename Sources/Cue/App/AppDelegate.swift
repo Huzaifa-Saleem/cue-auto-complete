@@ -1,11 +1,11 @@
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var menuBar: MenuBarController?
+    private var controller: CueController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // The menu-bar controller owns the status item and the app's primary UI.
-        menuBar = MenuBarController()
+        // The controller owns global state, input capture, and the menu-bar UI.
+        controller = CueController()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

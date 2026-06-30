@@ -15,10 +15,11 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [x] `build_app.sh` — assemble + ad-hoc sign a `.app` bundle, `--run`
 
 ## Phase 2 — Input capture
-- [ ] Permissions manager (Accessibility + Input Monitoring) + onboarding
-- [ ] `CGEventTap` keystroke monitor (typing activity + Tab/Esc interception)
-- [ ] `AccessibilityReader`: focused element value, selected range, caret rect
-- [ ] `CompletionContext` model
+- [x] Permissions manager (Accessibility + Input Monitoring) + menu onboarding
+- [x] `CGEventTap` keystroke monitor (typing activity; Tab/Esc interception in P4)
+- [x] `AccessibilityReader`: focused element value, selected range, caret rect
+- [x] `CompletionContext` model
+- [x] Orchestrator wiring (debounced capture) + research notes (docs/RESEARCH.md)
 
 ## Phase 3 — Overlay
 - [ ] Borderless non-activating `NSPanel` overlay

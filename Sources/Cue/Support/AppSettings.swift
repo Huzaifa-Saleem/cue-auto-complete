@@ -17,6 +17,7 @@ final class AppSettings: ObservableObject {
     @Published var model: String { didSet { defaults.set(model, forKey: Keys.model) } }
     @Published var debounceMs: Double { didSet { defaults.set(debounceMs, forKey: Keys.debounce) } }
     @Published var excludedBundleIDs: [String] { didSet { defaults.set(excludedBundleIDs, forKey: Keys.excluded) } }
+    @Published var toggleHotkeyEnabled: Bool { didSet { defaults.set(toggleHotkeyEnabled, forKey: Keys.toggleHotkey) } }
 
     /// Reflects whether a usable API key exists (env or Keychain). Published so
     /// the UI can show key status without reading the secret.
@@ -38,6 +39,8 @@ final class AppSettings: ObservableObject {
         debounceMs = defaults.object(forKey: Keys.debounce) != nil
             ? defaults.double(forKey: Keys.debounce) : 180
         excludedBundleIDs = defaults.stringArray(forKey: Keys.excluded) ?? Self.defaultExclusions
+        if defaults.object(forKey: Keys.toggleHotkey) == nil { defaults.set(true, forKey: Keys.toggleHotkey) }
+        toggleHotkeyEnabled = defaults.bool(forKey: Keys.toggleHotkey)
         hasAPIKey = (effectiveAPIKey?.isEmpty == false)
     }
 
@@ -84,5 +87,6 @@ final class AppSettings: ObservableObject {
         static let model = "CueModel"
         static let debounce = "CueDebounceMs"
         static let excluded = "CueExcludedBundleIDs"
+        static let toggleHotkey = "CueToggleHotkeyEnabled"
     }
 }

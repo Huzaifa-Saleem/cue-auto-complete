@@ -2,6 +2,20 @@
 
 All notable changes to Cue are documented here. Dates are ISO-8601.
 
+## [Unreleased]
+
+### Added
+- **Prefix-accept**: type the next character(s) of a suggestion and it shrinks
+  instead of dismissing — accept word-by-word with no new request.
+- **Global toggle hotkey** (⌃⌥Space) to pause/resume from any app; toggleable
+  in Settings.
+
+### Fixed
+- Stale streamed callbacks could re-show a dismissed suggestion or cause
+  duplicate/garbage injection (added a request-generation guard).
+- Data race on the OpenAI model setting; UTF-16 surrogate pairs could be split
+  during injection; AX force-casts hardened against misbehaving apps.
+
 ## [0.1.0] — 2026-07-01
 
 First working version: system-wide AI autocomplete on macOS.

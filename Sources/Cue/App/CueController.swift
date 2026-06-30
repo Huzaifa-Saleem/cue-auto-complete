@@ -155,9 +155,16 @@ final class CueController {
     /// Called from the event tap for every keyDown. Returns true to swallow the
     /// event. Must be fast — no AX/network work here.
     private func handleKeyDown(_ event: InputMonitor.KeyEvent) -> Bool {
-        guard settings.isEnabled else { return false }
-
         let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
+
+        // Global toggle hotkey (⌃⌥Space) works whether enabled or paused.
+        if settings.toggleHotkeyEnabled, event.keyCode == KeyCode.space,
+           mods == [.maskControl, .maskAlternate] {
+            toggleEnabled()
+            return true
+        }
+
+        guard settings.isEnabled else { return false }
 
         if suggestionVisible {
             if event.keyCode == KeyCode.tab && mods.isEmpty {

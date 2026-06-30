@@ -33,6 +33,7 @@ final class CueController {
     // Suggestion state.
     private var suggestionVisible = false
     private var currentSuggestion = ""
+    private var suggestionComplete = false   // true once the stream has finished
 
     // Convenience accessors for the menu.
     var isEnabled: Bool { settings.isEnabled }
@@ -99,6 +100,13 @@ final class CueController {
             .dropFirst()
             .sink { [weak self] ms in self?.debouncer.interval = ms / 1000 }
             .store(in: &cancellables)
+
+        // The tap must also stay alive (just for the hotkey) when suggestions are
+        // paused, so toggling the hotkey re-evaluates whether the tap should run.
+        settings.$toggleHotkeyEnabled
+            .dropFirst()
+            .sink { [weak self] _ in self?.applyState() }
+            .store(in: &cancellables)
     }
 
     private func applyEngine(_ choice: EngineChoice) {
@@ -128,14 +136,22 @@ final class CueController {
 
     // MARK: - Capture lifecycle
 
+    /// The tap runs whenever suggestions are on OR the global toggle hotkey is on
+    /// (so the hotkey can resume from a paused state). When paused, the tap is
+    /// effectively a no-op except for the hotkey, since `handleKeyDown` bails on
+    /// `!isEnabled` after the hotkey check.
+    private var needsTap: Bool { settings.isEnabled || settings.toggleHotkeyEnabled }
+
     private func applyState() {
-        if settings.isEnabled {
+        if needsTap {
             // Active tap (so we can swallow Tab/Esc); gated by Accessibility on
             // macOS 26. `start()` returns false if the tap can't be created, and
             // the watch timer retries once permission is granted.
             monitor.start()
         } else {
             monitor.stop()
+        }
+        if !settings.isEnabled {
             debouncer.cancel()
             dismissSuggestion()
         }
@@ -144,7 +160,7 @@ final class CueController {
     private func startPermissionWatch() {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            if self.settings.isEnabled && !self.monitor.isRunning {
+            if self.needsTap && !self.monitor.isRunning {
                 self.monitor.start()
             }
             self.menuBar.refresh()
@@ -184,7 +200,9 @@ final class CueController {
             }
             // Type-through: if the user typed the start of the suggestion, shrink
             // it instead of dismissing — accept word-by-word with no new request.
-            if mods.subtracting(.maskShift).isEmpty,
+            // Only once streaming has finished, so a late token can't clobber it.
+            if suggestionComplete,
+               mods.subtracting(.maskShift).isEmpty,
                let typed = event.characters, !typed.isEmpty,
                let remainder = PrefixAccept.remainder(suggestion: currentSuggestion, typed: typed) {
                 if remainder.isEmpty {
@@ -220,6 +238,7 @@ final class CueController {
             overlay.hide()
         }
         suggestionVisible = false
+        suggestionComplete = false
         currentSuggestion = ""
     }
 
@@ -251,11 +270,11 @@ final class CueController {
         engine.complete(
             context,
             onUpdate: { [weak self] partial in
-                self?.present(partial, caret: caret)
+                self?.present(partial, caret: caret, final: false)
             },
             onComplete: { [weak self] final in
                 if let final, !final.isEmpty {
-                    self?.present(final, caret: caret)
+                    self?.present(final, caret: caret, final: true)
                 } else {
                     self?.dismissSuggestion()
                 }
@@ -263,10 +282,11 @@ final class CueController {
         )
     }
 
-    private func present(_ suggestion: String, caret: CGRect?) {
+    private func present(_ suggestion: String, caret: CGRect?, final: Bool) {
         guard !suggestion.isEmpty else { return }
         currentSuggestion = suggestion
         suggestionVisible = true
+        suggestionComplete = final
         overlay.show(suggestion, atCaretRect: caret)
     }
 

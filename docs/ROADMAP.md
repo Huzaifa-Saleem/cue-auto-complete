@@ -22,9 +22,10 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [x] Orchestrator wiring (debounced capture) + research notes (docs/RESEARCH.md)
 
 ## Phase 3 — Overlay
-- [ ] Borderless non-activating `NSPanel` overlay
-- [ ] Ghost-text rendering anchored to the caret rect
-- [ ] Show / update / hide lifecycle, mouse/keyboard pass-through
+- [x] Borderless non-activating `NSPanel` overlay (click-through, all-Spaces)
+- [x] Ghost-text rendering (SwiftUI), caret-rect → AppKit coord conversion + flip
+- [x] Show / update / hide lifecycle, mouse/keyboard pass-through
+- [x] Mouse fallback + on-screen clamping; standalone demo for verification
 
 ## Phase 4 — Engine + OpenAI
 - [ ] `CompletionProvider` protocol + `CompletionEngine` (debounce, cache, cancel)

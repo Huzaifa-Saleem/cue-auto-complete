@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: CueController?
@@ -16,6 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         //   OPENAI_API_KEY=… CUE_COMPLETE_TEST="The quick brown" ./…/Cue
         if let prompt = ProcessInfo.processInfo.environment["CUE_COMPLETE_TEST"] {
             runCompletionTest(prompt: prompt)
+            return
+        }
+
+        // Settings window smoke test.
+        if ProcessInfo.processInfo.environment["CUE_SETTINGS_DEMO"] != nil {
+            runSettingsDemo()
             return
         }
 
@@ -42,13 +49,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var settingsDemoWindow: NSWindow?
+
+    private func runSettingsDemo() {
+        let view = SettingsView(
+            settings: .shared,
+            permissions: PermissionsManager(),
+            localAvailability: { LocalProvider.availability }
+        )
+        let win = NSWindow(contentViewController: NSHostingController(rootView: view))
+        win.title = "\(AppInfo.name) Settings"
+        win.styleMask = [.titled, .closable]
+        settingsDemoWindow = win
+        NSApp.activate(ignoringOtherApps: true)
+        win.center()
+        win.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            FileHandle.standardError.write(Data(
+                "SETTINGS_DEMO window=\(win.windowNumber) visible=\(win.isVisible) size=\(Int(win.frame.width))x\(Int(win.frame.height))\n".utf8))
+            NSApp.terminate(nil)
+        }
+    }
+
     private var testEngine: CompletionEngine?
 
     private func runCompletionTest(prompt: String) {
         let useLocal = ProcessInfo.processInfo.environment["CUE_ENGINE"] == "local"
         let provider: CompletionProvider = useLocal
             ? LocalProvider()
-            : OpenAIProvider(apiKey: CueController.openAIKey)
+            : OpenAIProvider(apiKey: { AppSettings.shared.effectiveAPIKey })
         FileHandle.standardError.write(Data(
             "COMPLETE_TEST engine=\(provider.displayName) localAvailable=\(LocalProvider.availability)\n".utf8))
         let engine = CompletionEngine(provider: provider)

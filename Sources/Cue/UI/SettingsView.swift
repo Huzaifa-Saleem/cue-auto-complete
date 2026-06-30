@@ -1,0 +1,229 @@
+import SwiftUI
+import AppKit
+
+/// The Settings window content: a classic macOS tabbed preferences layout.
+struct SettingsView: View {
+    @ObservedObject var settings: AppSettings
+    let permissions: PermissionsManager
+    let localAvailability: () -> LocalProvider.Availability
+
+    var body: some View {
+        TabView {
+            GeneralTab(settings: settings, permissions: permissions, localAvailability: localAvailability)
+                .tabItem { Label("General", systemImage: "gearshape") }
+            OpenAITab(settings: settings)
+                .tabItem { Label("OpenAI", systemImage: "cloud") }
+            PrivacyTab(settings: settings)
+                .tabItem { Label("Privacy", systemImage: "hand.raised") }
+            AboutTab()
+                .tabItem { Label("About", systemImage: "info.circle") }
+        }
+        .frame(width: 540, height: 470)
+    }
+}
+
+// MARK: - General
+
+private struct GeneralTab: View {
+    @ObservedObject var settings: AppSettings
+    let permissions: PermissionsManager
+    let localAvailability: () -> LocalProvider.Availability
+    @State private var tick = 0
+
+    private let recheck = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Enable suggestions", isOn: $settings.isEnabled)
+                Text("When on, Cue suggests completions as you type. Press Tab to accept.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Suggestion engine") {
+                Picker("Engine", selection: $settings.engine) {
+                    ForEach(EngineChoice.allCases) { choice in
+                        Text(choice.title).tag(choice)
+                    }
+                }
+                Text(settings.engine.subtitle)
+                    .font(.caption).foregroundStyle(.secondary)
+                if case .unavailable(let reason) = localAvailability() {
+                    Label(reason, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Speed") {
+                HStack {
+                    Text("Suggestion delay")
+                    Slider(value: $settings.debounceMs, in: 50...600, step: 10)
+                    Text("\(Int(settings.debounceMs)) ms").monospacedDigit().frame(width: 56, alignment: .trailing)
+                }
+                Text("How long to wait after you stop typing before suggesting. Lower is snappier; higher saves requests.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Permissions") {
+                permissionRow(
+                    name: "Accessibility",
+                    granted: permissions.hasAccessibility,
+                    detail: "Read the text field and caret you're typing in."
+                ) { permissions.requestAccessibility(); permissions.openAccessibilitySettings() }
+
+                permissionRow(
+                    name: "Input Monitoring",
+                    granted: permissions.hasInputMonitoring,
+                    detail: "Detect keystrokes that trigger suggestions."
+                ) { permissions.requestInputMonitoring(); permissions.openInputMonitoringSettings() }
+            }
+            .id(tick) // re-evaluate permission state on the timer
+        }
+        .formStyle(.grouped)
+        .onReceive(recheck) { _ in tick &+= 1 }
+    }
+
+    private func permissionRow(name: String, granted: Bool, detail: String, action: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Image(systemName: granted ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .foregroundStyle(granted ? .green : .secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !granted {
+                Button("Grant…", action: action)
+            }
+        }
+    }
+}
+
+// MARK: - OpenAI
+
+private struct OpenAITab: View {
+    @ObservedObject var settings: AppSettings
+    @State private var keyDraft = ""
+    @State private var savedFlash = false
+
+    var body: some View {
+        Form {
+            Section("API key") {
+                if settings.apiKeyFromEnvironment {
+                    Label("Using OPENAI_API_KEY from your environment.", systemImage: "terminal")
+                        .font(.callout)
+                } else {
+                    SecureField("sk-…", text: $keyDraft)
+                        .textFieldStyle(.roundedBorder)
+                    HStack {
+                        Button("Save") {
+                            settings.storedAPIKey = keyDraft
+                            savedFlash = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { savedFlash = false }
+                        }
+                        .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Clear") {
+                            settings.storedAPIKey = ""
+                            keyDraft = ""
+                        }
+                        Spacer()
+                        if savedFlash {
+                            Label("Saved", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green).font(.caption)
+                        } else if settings.hasAPIKey {
+                            Label("Key stored", systemImage: "lock.fill")
+                                .foregroundStyle(.secondary).font(.caption)
+                        }
+                    }
+                    Text("Stored securely in your Keychain. Get a key at platform.openai.com.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Model") {
+                Picker("Model", selection: $settings.model) {
+                    ForEach(AppSettings.availableModels, id: \.self) { Text($0).tag($0) }
+                }
+                Text("gpt-4.1-nano is fastest and cheapest. Larger models improve quality at higher latency.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { keyDraft = settings.storedAPIKey }
+    }
+}
+
+// MARK: - Privacy
+
+private struct PrivacyTab: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Label("Secure fields (passwords) are never read.", systemImage: "lock.shield")
+                Label("With the cloud engine, only the text near your cursor is sent, after you pause.",
+                      systemImage: "cloud")
+                Label("With the on-device engine, nothing leaves your Mac.", systemImage: "desktopcomputer")
+            }
+
+            Section("Excluded apps") {
+                if settings.excludedBundleIDs.isEmpty {
+                    Text("No apps excluded.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(settings.excludedBundleIDs, id: \.self) { id in
+                        HStack {
+                            Text(id).font(.callout)
+                            Spacer()
+                            Button {
+                                settings.excludedBundleIDs.removeAll { $0 == id }
+                            } label: {
+                                Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+                Button("Add Application…", action: addApplication)
+                Text("Cue won't suggest anything while these apps are focused.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func addApplication() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url,
+           let bundle = Bundle(url: url), let id = bundle.bundleIdentifier {
+            if !settings.excludedBundleIDs.contains(id) {
+                settings.excludedBundleIDs.append(id)
+            }
+        }
+    }
+}
+
+// MARK: - About
+
+private struct AboutTab: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "text.cursor")
+                .font(.system(size: 52, weight: .regular))
+                .foregroundStyle(.tint)
+                .padding(.top, 24)
+            Text(AppInfo.name).font(.title.bold())
+            Text(AppInfo.tagline).foregroundStyle(.secondary)
+            Text("Version \(AppInfo.displayVersion)").font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Text("© 2026 Huzaifa Saleem · MIT licensed")
+                .font(.caption2).foregroundStyle(.secondary)
+                .padding(.bottom, 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

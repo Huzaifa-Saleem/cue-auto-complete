@@ -4,7 +4,8 @@ import Foundation
 /// Used to wait for a pause in typing before doing expensive work
 /// (reading the focused element, requesting a completion).
 final class Debouncer {
-    private let interval: TimeInterval
+    /// Mutable so callers can retune the debounce window at runtime.
+    var interval: TimeInterval
     private let queue: DispatchQueue
     private var workItem: DispatchWorkItem?
 

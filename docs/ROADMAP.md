@@ -42,11 +42,13 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [ ] MLX small-model fallback for non-Apple-Intelligence Macs (optional/future)
 
 ## Phase 6 — Settings & polish
-- [ ] SwiftUI settings window
-- [ ] Keychain API-key storage
-- [ ] Engine/model picker, debounce + trigger tuning
-- [ ] Per-app exclusions, secure-field guard
-- [ ] Visual polish, app icon, onboarding
+- [x] SwiftUI settings window (General / OpenAI / Privacy / About tabs)
+- [x] Keychain API-key storage (env override; key status surfaced in UI)
+- [x] Engine/model picker, debounce tuning slider
+- [x] Per-app exclusions (add via file picker), secure-field guard
+- [x] App icon (generated, reproducible) + first-run onboarding
+- [x] `AppSettings` single source of truth; controller observes via Combine
+- [ ] Global toggle hotkey, overlay Tab-hint affordance (later polish)
 
 ## Phase 7 — Context enrichment
 - [ ] Previous-message / paragraph context

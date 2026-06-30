@@ -1,24 +1,19 @@
 import AppKit
+import Combine
 
-/// The app's orchestrator. Owns global state (enabled/paused), the input-capture
-/// stack (permissions, keystroke tap, accessibility reader), the completion
-/// engine, the overlay, the text injector, and the menu-bar UI — and wires them
-/// into the end-to-end pipeline:
+/// The app's orchestrator. Owns the input-capture stack (permissions, keystroke
+/// tap, accessibility reader), the completion engine, the overlay, the text
+/// injector, and the menu-bar UI — and wires them into the end-to-end pipeline:
 ///
 ///   type → (debounce) read focused context → request completion →
 ///   show ghost text → Tab to accept (inject) / Esc or edit to dismiss.
+///
+/// Settings live in `AppSettings`; this controller observes them and applies the
+/// side effects (start/stop the tap, swap providers, retune debounce).
 final class CueController {
 
-    private let enabledDefaultsKey = "CueSuggestionsEnabled"
-    private let engineDefaultsKey = "CueEngineChoice"
-    private(set) var isEnabled: Bool
-
-    /// Which completion backend to use.
-    enum EngineChoice: String {
-        case openai
-        case local
-    }
-    private(set) var engineChoice: EngineChoice
+    private let settings = AppSettings.shared
+    private var cancellables = Set<AnyCancellable>()
 
     let permissions = PermissionsManager()
     private let reader = AccessibilityReader()
@@ -31,54 +26,85 @@ final class CueController {
     private let localProvider = LocalProvider()
 
     private var menuBar: MenuBarController!
+    private var settingsWindow: SettingsWindowController?
     private var permissionTimer: Timer?
 
     // Suggestion state.
     private var suggestionVisible = false
     private var currentSuggestion = ""
 
+    // Convenience accessors for the menu.
+    var isEnabled: Bool { settings.isEnabled }
+    var engineChoice: EngineChoice { settings.engine }
+    var localEngineAvailability: LocalProvider.Availability { LocalProvider.availability }
+
     init() {
-        if UserDefaults.standard.object(forKey: enabledDefaultsKey) == nil {
-            UserDefaults.standard.set(true, forKey: enabledDefaultsKey)
+        openAIProvider = OpenAIProvider(
+            model: settings.model,
+            apiKey: { AppSettings.shared.effectiveAPIKey }
+        )
+
+        // Fall back to OpenAI if "local" was chosen but isn't available.
+        if settings.engine == .local && !LocalProvider.isAvailable {
+            settings.engine = .openai
         }
-        isEnabled = UserDefaults.standard.bool(forKey: enabledDefaultsKey)
-
-        openAIProvider = OpenAIProvider(apiKey: Self.openAIKey)
-
-        // Resolve the saved engine choice, defaulting to OpenAI. Fall back to
-        // OpenAI if "local" was chosen but Apple Intelligence isn't available.
-        var choice = UserDefaults.standard.string(forKey: engineDefaultsKey)
-            .flatMap(EngineChoice.init) ?? .openai
-        if choice == .local && !LocalProvider.isAvailable { choice = .openai }
-        engineChoice = choice
 
         engine = CompletionEngine(provider: openAIProvider)
-        engine.provider = (choice == .local) ? localProvider : openAIProvider
+        engine.provider = (settings.engine == .local) ? localProvider : openAIProvider
+        debouncer.interval = settings.debounceMs / 1000
 
         monitor.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event) ?? false
         }
 
         menuBar = MenuBarController(controller: self)
+        observeSettings()
         applyState()
         startPermissionWatch()
 
-        if choice == .local { localProvider.prewarm() }
+        if settings.engine == .local { localProvider.prewarm() }
 
         if !permissions.hasAccessibility { permissions.requestAccessibility() }
         if !permissions.hasInputMonitoring { permissions.requestInputMonitoring() }
+
+        // First-run onboarding: open Settings so the user can grant permissions
+        // and add an API key.
+        let launchedKey = "CueHasLaunchedBefore"
+        if !UserDefaults.standard.bool(forKey: launchedKey) {
+            UserDefaults.standard.set(true, forKey: launchedKey)
+            DispatchQueue.main.async { [weak self] in self?.openSettings() }
+        }
     }
 
-    // MARK: - Engine choice
+    // MARK: - Settings observation
 
-    /// Whether the on-device engine can be selected right now.
-    var localEngineAvailability: LocalProvider.Availability { LocalProvider.availability }
+    private func observeSettings() {
+        settings.$isEnabled
+            .dropFirst()
+            .sink { [weak self] _ in self?.applyState(); self?.menuBar.refresh() }
+            .store(in: &cancellables)
 
-    func setEngine(_ choice: EngineChoice) {
-        if choice == .local && !LocalProvider.isAvailable { return }
-        guard choice != engineChoice else { return }
-        engineChoice = choice
-        UserDefaults.standard.set(choice.rawValue, forKey: engineDefaultsKey)
+        settings.$engine
+            .dropFirst()
+            .sink { [weak self] choice in self?.applyEngine(choice) }
+            .store(in: &cancellables)
+
+        settings.$model
+            .dropFirst()
+            .sink { [weak self] model in self?.openAIProvider.model = model }
+            .store(in: &cancellables)
+
+        settings.$debounceMs
+            .dropFirst()
+            .sink { [weak self] ms in self?.debouncer.interval = ms / 1000 }
+            .store(in: &cancellables)
+    }
+
+    private func applyEngine(_ choice: EngineChoice) {
+        if choice == .local && !LocalProvider.isAvailable {
+            settings.engine = .openai
+            return
+        }
         engine.cancel()
         engine.provider = (choice == .local) ? localProvider : openAIProvider
         if choice == .local { localProvider.prewarm() }
@@ -86,31 +112,23 @@ final class CueController {
         menuBar.refresh()
     }
 
-    /// Resolve the OpenAI key from the environment first (handy for dev), then
-    /// the Keychain.
-    static func openAIKey() -> String? {
-        if let env = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !env.isEmpty {
-            return env
+    // MARK: - Menu actions (forwarded to settings)
+
+    func toggleEnabled() { settings.isEnabled.toggle() }
+    func setEnabled(_ on: Bool) { settings.isEnabled = on }
+    func setEngine(_ choice: EngineChoice) { settings.engine = choice }
+
+    func openSettings() {
+        if settingsWindow == nil {
+            settingsWindow = SettingsWindowController(controller: self)
         }
-        return KeychainStore.get(account: KeychainStore.openAIKeyAccount)
+        settingsWindow?.show()
     }
 
-    // MARK: - Enable / pause
-
-    func setEnabled(_ on: Bool) {
-        guard on != isEnabled else { return }
-        isEnabled = on
-        UserDefaults.standard.set(on, forKey: enabledDefaultsKey)
-        applyState()
-        menuBar.refresh()
-    }
-
-    func toggleEnabled() {
-        setEnabled(!isEnabled)
-    }
+    // MARK: - Capture lifecycle
 
     private func applyState() {
-        if isEnabled {
+        if settings.isEnabled {
             // Active tap (so we can swallow Tab/Esc); gated by Accessibility on
             // macOS 26. `start()` returns false if the tap can't be created, and
             // the watch timer retries once permission is granted.
@@ -122,12 +140,10 @@ final class CueController {
         }
     }
 
-    // MARK: - Permission watch
-
     private func startPermissionWatch() {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            if self.isEnabled && !self.monitor.isRunning {
+            if self.settings.isEnabled && !self.monitor.isRunning {
                 self.monitor.start()
             }
             self.menuBar.refresh()
@@ -139,7 +155,7 @@ final class CueController {
     /// Called from the event tap for every keyDown. Returns true to swallow the
     /// event. Must be fast — no AX/network work here.
     private func handleKeyDown(_ event: InputMonitor.KeyEvent) -> Bool {
-        guard isEnabled else { return false }
+        guard settings.isEnabled else { return false }
 
         let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
 
@@ -183,8 +199,13 @@ final class CueController {
     // MARK: - Capture → complete → present
 
     private func captureAndComplete() {
-        guard isEnabled else { return }
+        guard settings.isEnabled else { return }
         guard let state = reader.readFocusedText() else {
+            dismissSuggestion()
+            return
+        }
+        // Respect per-app exclusions (e.g. password managers).
+        if settings.isExcluded(state.bundleID) {
             dismissSuggestion()
             return
         }

@@ -1,0 +1,88 @@
+import Foundation
+
+/// Single source of truth for user-configurable settings. Persists to
+/// `UserDefaults` (and the Keychain for the API key) and publishes changes so
+/// the menu, the settings window, and the controller stay in sync.
+///
+/// `AppSettings` stores values and persists them; it does **not** apply side
+/// effects (starting the tap, swapping providers). `CueController` observes it
+/// and reacts.
+final class AppSettings: ObservableObject {
+    static let shared = AppSettings()
+
+    private let defaults = UserDefaults.standard
+
+    @Published var isEnabled: Bool { didSet { defaults.set(isEnabled, forKey: Keys.enabled) } }
+    @Published var engine: EngineChoice { didSet { defaults.set(engine.rawValue, forKey: Keys.engine) } }
+    @Published var model: String { didSet { defaults.set(model, forKey: Keys.model) } }
+    @Published var debounceMs: Double { didSet { defaults.set(debounceMs, forKey: Keys.debounce) } }
+    @Published var excludedBundleIDs: [String] { didSet { defaults.set(excludedBundleIDs, forKey: Keys.excluded) } }
+
+    /// Reflects whether a usable API key exists (env or Keychain). Published so
+    /// the UI can show key status without reading the secret.
+    @Published private(set) var hasAPIKey: Bool = false
+
+    static let availableModels = ["gpt-4.1-nano", "gpt-4.1-mini", "gpt-4o-mini"]
+
+    static let defaultExclusions = [
+        "com.1password.1password",
+        "com.agilebits.onepassword7",
+        "com.apple.keychainaccess"
+    ]
+
+    private init() {
+        if defaults.object(forKey: Keys.enabled) == nil { defaults.set(true, forKey: Keys.enabled) }
+        isEnabled = defaults.bool(forKey: Keys.enabled)
+        engine = defaults.string(forKey: Keys.engine).flatMap(EngineChoice.init) ?? .openai
+        model = defaults.string(forKey: Keys.model) ?? Self.availableModels[0]
+        debounceMs = defaults.object(forKey: Keys.debounce) != nil
+            ? defaults.double(forKey: Keys.debounce) : 180
+        excludedBundleIDs = defaults.stringArray(forKey: Keys.excluded) ?? Self.defaultExclusions
+        hasAPIKey = (effectiveAPIKey?.isEmpty == false)
+    }
+
+    // MARK: - API key (Keychain + env override)
+
+    /// The key actually used for requests: environment first (handy for dev),
+    /// then the Keychain.
+    var effectiveAPIKey: String? {
+        if let env = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !env.isEmpty {
+            return env
+        }
+        let stored = KeychainStore.get(account: KeychainStore.openAIKeyAccount)
+        return (stored?.isEmpty == false) ? stored : nil
+    }
+
+    /// Whether the key is supplied via the environment (and thus not editable in
+    /// the UI).
+    var apiKeyFromEnvironment: Bool {
+        !(ProcessInfo.processInfo.environment["OPENAI_API_KEY"]?.isEmpty ?? true)
+    }
+
+    /// The Keychain-stored key (empty if none). Setting persists to the Keychain.
+    var storedAPIKey: String {
+        get { KeychainStore.get(account: KeychainStore.openAIKeyAccount) ?? "" }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                KeychainStore.delete(account: KeychainStore.openAIKeyAccount)
+            } else {
+                KeychainStore.set(trimmed, account: KeychainStore.openAIKeyAccount)
+            }
+            hasAPIKey = (effectiveAPIKey?.isEmpty == false)
+        }
+    }
+
+    func isExcluded(_ bundleID: String?) -> Bool {
+        guard let bundleID else { return false }
+        return excludedBundleIDs.contains(bundleID)
+    }
+
+    private enum Keys {
+        static let enabled = "CueSuggestionsEnabled"
+        static let engine = "CueEngineChoice"
+        static let model = "CueModel"
+        static let debounce = "CueDebounceMs"
+        static let excluded = "CueExcludedBundleIDs"
+    }
+}

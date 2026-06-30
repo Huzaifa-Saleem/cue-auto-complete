@@ -141,18 +141,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openSettings() {
-        let alert = NSAlert()
-        alert.messageText = "Settings are coming soon"
-        alert.informativeText = """
-        \(AppInfo.name) \(AppInfo.displayVersion)
-
-        The settings window (API key, engine choice, hotkeys, per-app rules) is \
-        under construction. For now, use the menu to enable or pause suggestions.
-        """
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "OK")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        controller?.openSettings()
     }
 
     @objc private func showAbout() {

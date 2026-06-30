@@ -10,7 +10,8 @@ final class OpenAIProvider: CompletionProvider {
 
     let displayName = "OpenAI"
 
-    private let model: String
+    /// Mutable so the model can be changed from settings without rebuilding.
+    var model: String
     private let apiKey: () -> String?
     private let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
     private let maxTokens: Int

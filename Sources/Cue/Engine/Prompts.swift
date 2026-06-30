@@ -18,6 +18,10 @@ enum Prompts {
         if !context.textAfterCaret.isEmpty {
             prompt += " Some text already follows the cursor; do not repeat it."
         }
+        if let screen = context.screenContext, !screen.isEmpty {
+            prompt += "\n\nFor reference, here is text currently visible on screen "
+                + "(use it for context only, do not quote it):\n\"\"\"\n\(screen)\n\"\"\""
+        }
         return prompt
     }
 

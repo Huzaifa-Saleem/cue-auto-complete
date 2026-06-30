@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "Cue",
     platforms: [
-        .macOS(.v13)
+        .macOS(.v14)
     ],
     targets: [
         .executableTarget(

@@ -21,6 +21,7 @@ final class CueController {
     private let debouncer = Debouncer(interval: 0.18)
     private let overlay = OverlayController()
     private let injector = TextInjector()
+    private let screenContext = ScreenContextManager()
     private let engine: CompletionEngine
     private let openAIProvider: OpenAIProvider
     private let localProvider = LocalProvider()
@@ -235,10 +236,15 @@ final class CueController {
             dismissSuggestion()
             return
         }
-        let context = CompletionContext(state: state)
+        var context = CompletionContext(state: state)
         guard !context.isEmpty, !context.caretSplitsWord else {
             dismissSuggestion()
             return
+        }
+
+        // Optional, opt-in screen context (non-blocking; uses cached OCR text).
+        if settings.useScreenContext {
+            context.screenContext = screenContext.recentText()
         }
 
         let caret = context.caretScreenRect

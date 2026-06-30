@@ -9,6 +9,9 @@ All notable changes to Cue are documented here. Dates are ISO-8601.
   instead of dismissing — accept word-by-word with no new request.
 - **Global toggle hotkey** (⌃⌥Space) to pause/resume from any app; toggleable
   in Settings.
+- **Opt-in screen context**: when enabled, reads visible on-screen text via
+  ScreenCaptureKit + Vision OCR (cached, non-blocking) so suggestions can use
+  surrounding context. Off by default; requires Screen Recording permission.
 
 ### Fixed
 - Stale streamed callbacks could re-show a dismissed suggestion or cause

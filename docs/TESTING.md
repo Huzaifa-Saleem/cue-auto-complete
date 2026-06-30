@@ -19,6 +19,8 @@ These run instead of the normal app and print to stderr, so they're scriptable.
 | `CUE_DEBUG=1` | Echo capture/engine activity to stderr while running normally |
 | `CUE_OVERLAY_DEMO=1` | Render sample ghost text, print the panel's window number + frame, exit |
 | `CUE_COMPLETE_TEST="<text>"` | Run one completion for `<text>` through the engine, print streamed partials + final, exit |
+| `CUE_SETTINGS_DEMO=1` | Build the settings window, print its window number, exit |
+| `CUE_OCR_TEST=1` | Capture + OCR the active display, print recognized char count, exit (needs Screen Recording) |
 
 Examples:
 

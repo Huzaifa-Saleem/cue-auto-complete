@@ -15,9 +15,13 @@ struct CompletionContext: Equatable {
     /// Caret rectangle in screen coordinates (top-left origin), if known.
     let caretScreenRect: CGRect?
 
+    /// Optional OCR'd text from the screen, when the screen-context feature is on.
+    var screenContext: String?
+
     /// A stable key for caching, independent of caret geometry.
     var cacheKey: String {
-        "\(appBundleID ?? "?")|\(elementRole)|\(textBeforeCaret)\u{1F}\(textAfterCaret)"
+        let screen = screenContext.map { String($0.hashValue) } ?? "-"
+        return "\(appBundleID ?? "?")|\(elementRole)|\(screen)|\(textBeforeCaret)\u{1F}\(textAfterCaret)"
     }
 
     /// True when there's nothing meaningful to complete from.

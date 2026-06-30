@@ -170,6 +170,15 @@ private struct PrivacyTab: View {
                 Label("With the on-device engine, nothing leaves your Mac.", systemImage: "desktopcomputer")
             }
 
+            Section("Screen context (experimental)") {
+                Toggle("Use what's on screen for better suggestions", isOn: $settings.useScreenContext)
+                    .onChange(of: settings.useScreenContext) { _, on in
+                        if on { _ = ScreenContextManager.requestPermission() }
+                    }
+                Text("Periodically reads visible on-screen text (via OCR) so suggestions can use surrounding context, e.g. the messages above a chat box. Requires Screen Recording permission. Off by default.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Excluded apps") {
                 if settings.excludedBundleIDs.isEmpty {
                     Text("No apps excluded.").foregroundStyle(.secondary)

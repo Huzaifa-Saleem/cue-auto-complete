@@ -26,6 +26,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Screen-context OCR smoke test.
+        if ProcessInfo.processInfo.environment["CUE_OCR_TEST"] != nil {
+            runOCRTest()
+            return
+        }
+
         // The controller owns global state, input capture, and the menu-bar UI.
         controller = CueController()
     }
@@ -67,6 +73,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             FileHandle.standardError.write(Data(
                 "SETTINGS_DEMO window=\(win.windowNumber) visible=\(win.isVisible) size=\(Int(win.frame.width))x\(Int(win.frame.height))\n".utf8))
+            NSApp.terminate(nil)
+        }
+    }
+
+    private var screenContextTest: ScreenContextManager?
+
+    private func runOCRTest() {
+        func emit(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
+        emit("OCR_TEST screenRecordingPermission=\(ScreenContextManager.hasPermission)")
+        let manager = ScreenContextManager()
+        screenContextTest = manager
+        // First call returns nil but kicks off the async capture+OCR.
+        _ = manager.recentText()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            let text = manager.recentText() ?? ""
+            emit("OCR_TEST recognizedChars=\(text.count)")
+            emit("OCR_TEST sample=\"\(text.prefix(160).replacingOccurrences(of: "\n", with: " "))\"")
             NSApp.terminate(nil)
         }
     }

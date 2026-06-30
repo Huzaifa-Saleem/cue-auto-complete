@@ -56,8 +56,8 @@ Built feature-by-feature, one commit per feature. Checked items are done.
 - [x] Electron AX coaxing (`AXManualAccessibility`) for Slack/VS Code/etc.
 - [x] Mid-word guard (suppress suggestions inside an existing word)
 - [x] Prefix-accept (type into a suggestion and it shrinks; no new request)
+- [x] Optional screenshot/OCR visual context (opt-in, non-blocking, default off)
 - [ ] Cross-element context (previous chat messages) — future
-- [ ] Optional screenshot/OCR visual context — future
 
 ## Later / maybe
 - [ ] Distribution: notarized DMG, auto-update

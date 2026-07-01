@@ -122,8 +122,10 @@ private struct OpenAITab: View {
                     Label("Using OPENAI_API_KEY from your environment.", systemImage: "terminal")
                         .font(.callout)
                 } else {
-                    SecureField("sk-…", text: $keyDraft)
+                    TextField("sk-...", text: $keyDraft)
                         .textFieldStyle(.roundedBorder)
+                        .font(.system(.body, design: .monospaced))
+                        .autocorrectionDisabled(true)
                     HStack {
                         Button("Save") {
                             settings.storedAPIKey = keyDraft

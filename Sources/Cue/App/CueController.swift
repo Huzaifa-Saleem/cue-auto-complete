@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 
 /// The app's orchestrator. Owns the input-capture stack (permissions, keystroke
@@ -25,10 +26,12 @@ final class CueController {
     private let engine: CompletionEngine
     private let openAIProvider: OpenAIProvider
     private let localProvider = LocalProvider()
+    private let shadow = ShadowBuffer()
 
     private var menuBar: MenuBarController!
     private var settingsWindow: SettingsWindowController?
     private var permissionTimer: Timer?
+    private var mouseMonitor: Any?
 
     // Suggestion state.
     private var suggestionVisible = false
@@ -63,6 +66,15 @@ final class CueController {
         observeSettings()
         applyState()
         startPermissionWatch()
+
+        // Reset the keystroke shadow buffer whenever the field could have changed
+        // out from under us: switching apps, or clicking somewhere.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.shadow.reset() }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            self?.shadow.reset()
+        }
 
         if settings.engine == .local { localProvider.prewarm() }
 
@@ -208,6 +220,10 @@ final class CueController {
 
         guard settings.isEnabled else { return false }
 
+        // Mirror the keystroke into the shadow buffer (used when the app doesn't
+        // expose editable text to Accessibility).
+        shadow.apply(keyCode: event.keyCode, characters: event.characters, flags: event.flags)
+
         if suggestionVisible {
             if event.keyCode == KeyCode.tab && mods.isEmpty {
                 // Only consume Tab if we can actually inject; otherwise let it
@@ -255,6 +271,8 @@ final class CueController {
         let text = currentSuggestion
         dismissSuggestion()
         injector.insert(text)
+        // Keep the shadow buffer in sync with the injected text.
+        shadow.recordInserted(text)
     }
 
     private func dismissSuggestion() {
@@ -271,27 +289,56 @@ final class CueController {
 
     private func captureAndComplete() {
         guard settings.isEnabled else { return }
-        guard let state = reader.readFocusedText() else {
-            let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
-            Self.writeCapture("app=\(app) result=NO_EDITABLE_AX_TEXT")
+
+        // Never operate during password entry.
+        if IsSecureEventInputEnabled() {
+            Self.writeCapture("result=secure-input")
             dismissSuggestion()
             return
         }
+
+        let state = reader.readFocusedText()
+        let app = state?.bundleID ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+
         // Respect per-app exclusions (e.g. password managers).
-        if settings.isExcluded(state.bundleID) {
-            Self.writeCapture("app=\(state.bundleID ?? "?") result=excluded")
+        if settings.isExcluded(app) {
+            Self.writeCapture("app=\(app ?? "?") result=excluded")
             dismissSuggestion()
             return
         }
-        var context = CompletionContext(state: state)
+
+        // Prefer Accessibility text; fall back to the keystroke shadow buffer for
+        // apps that don't expose editable text (terminals, Electron, some web).
+        let axContext = state.map { CompletionContext(state: $0) }
+        let axUsable = !(axContext?.isEmpty ?? true)
+
+        var context: CompletionContext
+        let source: String
+        if axUsable, let axContext {
+            guard !axContext.caretSplitsWord else {
+                Self.writeCapture("app=\(app ?? "?") role=\(state?.role ?? "?") result=mid-word")
+                dismissSuggestion()
+                return
+            }
+            context = axContext
+            source = "ax"
+        } else {
+            let before = shadow.textBeforeCaret
+            guard !before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                Self.writeCapture("app=\(app ?? "?") role=\(state?.role ?? "-") axEmpty shadowEmpty result=nothing-to-complete")
+                dismissSuggestion()
+                return
+            }
+            context = CompletionContext(
+                shadowTextBeforeCaret: before,
+                appBundleID: app,
+                caretScreenRect: state?.caretRect ?? Self.anchor(fromElementFrame: state?.elementFrame)
+            )
+            source = "shadow"
+        }
+
         let caretStr = context.caretScreenRect != nil ? "yes" : "no(mouse-fallback)"
-        guard !context.isEmpty, !context.caretSplitsWord else {
-            let reason = context.isEmpty ? "empty" : "mid-word"
-            Self.writeCapture("app=\(state.bundleID ?? "?") role=\(state.role) caret=\(caretStr) result=\(reason)")
-            dismissSuggestion()
-            return
-        }
-        Self.writeCapture("app=\(state.bundleID ?? "?") role=\(state.role) len=\(context.textBeforeCaret.count) caret=\(caretStr) result=REQUESTING")
+        Self.writeCapture("app=\(app ?? "?") source=\(source) len=\(context.textBeforeCaret.count) caret=\(caretStr) result=REQUESTING")
 
         // Optional, opt-in screen context (non-blocking; uses cached OCR text).
         if settings.useScreenContext {
@@ -312,6 +359,15 @@ final class CueController {
                 }
             }
         )
+    }
+
+    /// Turn a focused-element frame (AX top-left coords) into a thin anchor rect
+    /// near its bottom-left — a reasonable spot for a terminal prompt or the start
+    /// of an input field when no precise caret is available.
+    private static func anchor(fromElementFrame frame: CGRect?) -> CGRect? {
+        guard let frame, frame.width > 0, frame.height > 0 else { return nil }
+        let lineHeight: CGFloat = min(max(frame.height, 14), 22)
+        return CGRect(x: frame.minX + 4, y: frame.maxY - lineHeight, width: 1, height: lineHeight)
     }
 
     private func present(_ suggestion: String, caret: CGRect?, final: Bool) {

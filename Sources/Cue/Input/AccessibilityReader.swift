@@ -14,6 +14,9 @@ struct FocusedTextState {
     let role: String
     /// Bundle id of the frontmost app, for app-aware behavior.
     let bundleID: String?
+    /// Screen frame of the focused element (top-left origin), used to anchor the
+    /// overlay when a precise caret rect isn't available.
+    var elementFrame: CGRect? = nil
 }
 
 /// Reads the system-wide focused UI element via the Accessibility API to extract
@@ -52,8 +55,28 @@ final class AccessibilityReader {
             selectedRange: range,
             caretRect: caret,
             role: role,
-            bundleID: bundleID
+            bundleID: bundleID,
+            elementFrame: elementFrame(element)
         )
+    }
+
+    /// Screen frame of an element from its AX position + size.
+    private func elementFrame(_ element: AXUIElement) -> CGRect? {
+        guard let posRef = copyAttribute(element, kAXPositionAttribute),
+              CFGetTypeID(posRef) == AXValueGetTypeID(),
+              let sizeRef = copyAttribute(element, kAXSizeAttribute),
+              CFGetTypeID(sizeRef) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(posRef as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(sizeRef as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    private func copyAttribute(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return value
     }
 
     /// The currently focused AX element, system-wide.

@@ -50,6 +50,18 @@ extension CompletionContext {
         self.caretScreenRect = state.caretRect
     }
 
+    /// Build a context from the keystroke shadow buffer, for apps that don't
+    /// expose editable text to Accessibility. There's no known text after the
+    /// caret; the anchor rect (if any) comes from the focused element's frame.
+    init(shadowTextBeforeCaret before: String, appBundleID: String?, caretScreenRect: CGRect?, maxBefore: Int = 2000) {
+        self.textBeforeCaret = String(before.suffix(maxBefore))
+        self.textAfterCaret = ""
+        self.appBundleID = appBundleID
+        self.elementRole = "shadow"
+        self.caretScreenRect = caretScreenRect
+        self.screenContext = nil
+    }
+
     /// Split a string at a UTF-16 offset into (before, after). Falls back to
     /// (whole, "") if the offset is out of range or splits a surrogate pair.
     static func split(_ string: String, atUTF16Offset offset: Int) -> (Substring, Substring) {

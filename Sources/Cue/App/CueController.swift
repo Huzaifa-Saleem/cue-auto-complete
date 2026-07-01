@@ -32,6 +32,10 @@ final class CueController {
     private var settingsWindow: SettingsWindowController?
     private var permissionTimer: Timer?
     private var mouseMonitor: Any?
+    // Where/what-app the user last clicked — used to anchor the overlay in apps
+    // that don't expose a caret (the click is where their caret is).
+    private var lastClickAppKit: NSPoint?
+    private var lastClickApp: String?
 
     // Suggestion state.
     private var suggestionVisible = false
@@ -73,7 +77,10 @@ final class CueController {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.shadow.reset() }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.shadow.reset()
+            guard let self else { return }
+            self.lastClickAppKit = NSEvent.mouseLocation
+            self.lastClickApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            self.shadow.reset()
         }
 
         if settings.engine == .local { localProvider.prewarm() }
@@ -341,23 +348,22 @@ final class CueController {
             source = "shadow"
         }
 
-        let caretStr = context.caretScreenRect != nil ? "yes" : "no(mouse-fallback)"
-        Self.writeCapture("app=\(app ?? "?") source=\(source) len=\(context.textBeforeCaret.count) caret=\(caretStr) result=REQUESTING")
+        Self.writeCapture("app=\(app ?? "?") source=\(source) len=\(context.textBeforeCaret.count) result=REQUESTING")
 
         // Optional, opt-in screen context (non-blocking; uses cached OCR text).
         if settings.useScreenContext {
             context.screenContext = screenContext.recentText()
         }
 
-        let caret = context.caretScreenRect
+        let anchor = overlayAnchor(state: state)
         engine.complete(
             context,
             onUpdate: { [weak self] partial in
-                self?.present(partial, caret: caret, final: false)
+                self?.present(partial, anchor: anchor, final: false)
             },
             onComplete: { [weak self] final in
                 if let final, !final.isEmpty {
-                    self?.present(final, caret: caret, final: true)
+                    self?.present(final, anchor: anchor, final: true)
                 } else {
                     self?.dismissSuggestion()
                 }
@@ -365,33 +371,51 @@ final class CueController {
         )
     }
 
-    /// Turn a focused-element frame (AX top-left coords) into a thin anchor rect
-    /// near its bottom-left — a reasonable spot for a terminal prompt or the start
-    /// of an input field when no precise caret is available.
+    /// Decide where to show the overlay: inline at the real caret for apps that
+    /// expose it; otherwise at the user's last click in this app (their caret);
+    /// otherwise near the focused window; otherwise the mouse.
+    private func overlayAnchor(state: FocusedTextState?) -> OverlayController.Anchor {
+        let axUsable = state.map { !CompletionContext(state: $0).isEmpty } ?? false
+        if axUsable, let caret = state?.caretRect {
+            return .caretRect(caret)
+        }
+        let currentApp = state?.bundleID ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if let click = lastClickAppKit, lastClickApp == currentApp {
+            return .appKitPoint(click)
+        }
+        if let frame = state?.elementFrame ?? reader.focusedWindowFrame(),
+           let rect = Self.anchor(fromElementFrame: frame) {
+            return .caretRect(rect)
+        }
+        return .mouse
+    }
+
+    /// Turn a focused-element/window frame (AX top-left coords) into a thin anchor
+    /// rect near its bottom-left — a reasonable spot for a terminal prompt when no
+    /// caret or click is available.
     private static func anchor(fromElementFrame frame: CGRect?) -> CGRect? {
         guard let frame, frame.width > 0, frame.height > 0 else { return nil }
         let lineHeight: CGFloat = min(max(frame.height, 14), 22)
         return CGRect(x: frame.minX + 4, y: frame.maxY - lineHeight, width: 1, height: lineHeight)
     }
 
-    private func present(_ suggestion: String, caret: CGRect?, final: Bool) {
+    private func present(_ suggestion: String, anchor: OverlayController.Anchor, final: Bool) {
         guard !suggestion.isEmpty else { return }
         currentSuggestion = suggestion
         suggestionVisible = true
         suggestionComplete = final
-        overlay.show(suggestion, atCaretRect: caret)
+        overlay.show(suggestion, anchor: anchor)
     }
 
     /// After the user types a character into a suggestion, update the text now
-    /// and re-anchor at the moved caret on the next runloop (once the app has
-    /// inserted the character). No completion request is made.
+    /// and re-anchor on the next runloop (once the app has inserted the
+    /// character). No completion request is made.
     private func reanchor(_ text: String) {
         overlay.update(text)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.suggestionVisible, self.currentSuggestion == text else { return }
-            guard let state = self.reader.readFocusedText() else { return }
-            let caret = CompletionContext(state: state).caretScreenRect
-            self.overlay.show(text, atCaretRect: caret)
+            let anchor = self.overlayAnchor(state: self.reader.readFocusedText())
+            self.overlay.show(text, anchor: anchor)
         }
     }
 }

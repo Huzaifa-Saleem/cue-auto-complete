@@ -13,14 +13,25 @@ final class OverlayController {
 
     private(set) var isVisible = false
     private(set) var currentSuggestion = ""
-    private var lastCaretRect: CGRect?
+
+    /// How the overlay is positioned.
+    enum Anchor {
+        /// A real caret rectangle in AX (top-left) screen coords — inline.
+        case caretRect(CGRect)
+        /// A screen point in AppKit (bottom-left) coords, e.g. the last click.
+        /// The suggestion is shown just below-left of it.
+        case appKitPoint(NSPoint)
+        /// No positional info — near the mouse.
+        case mouse
+    }
+
+    private var lastAnchor: Anchor = .mouse
     private var lastLineHeight: CGFloat?
 
     // MARK: - Public API
 
-    /// Show (or update) a suggestion anchored to the AX caret rectangle.
-    func show(_ suggestion: String, atCaretRect caretRect: CGRect?, lineHeight: CGFloat? = nil) {
-        lastCaretRect = caretRect
+    func show(_ suggestion: String, anchor: Anchor, lineHeight: CGFloat? = nil) {
+        lastAnchor = anchor
         lastLineHeight = lineHeight
         render(suggestion)
         position()
@@ -47,7 +58,8 @@ final class OverlayController {
 
     private func render(_ suggestion: String) {
         currentSuggestion = suggestion
-        let height = lastCaretRect?.height ?? lastLineHeight
+        var height = lastLineHeight
+        if case .caretRect(let r) = lastAnchor { height = r.height }
         let view = SuggestionView(text: suggestion, fontSize: Self.fontSize(forCaretHeight: height))
         if let hosting {
             hosting.rootView = view
@@ -71,22 +83,33 @@ final class OverlayController {
 
     private func position() {
         let size = panel.frame.size
-        let origin: NSPoint
+        var origin: NSPoint
         let mode: String
-        if let rect = lastCaretRect, let p = Self.appKitCaretBottomLeft(forAXRect: rect) {
-            // Start the ghost just after the caret, baseline-aligned to the line.
-            origin = NSPoint(x: p.x, y: p.y)
-            mode = "caret"
-        } else {
-            let m = NSEvent.mouseLocation
-            origin = NSPoint(x: m.x + 12, y: m.y - size.height - 4)
+        switch lastAnchor {
+        case .caretRect(let rect):
+            if let p = Self.appKitCaretBottomLeft(forAXRect: rect) {
+                origin = p                      // inline: just after the caret
+                mode = "caret"
+            } else {
+                origin = Self.mouseOrigin(size)
+                mode = "mouse(nocaret)"
+            }
+        case .appKitPoint(let p):
+            // Show just below-left of the click, so it doesn't overlap typed text.
+            origin = NSPoint(x: p.x, y: p.y - 6 - size.height)
+            mode = "click"
+        case .mouse:
+            origin = Self.mouseOrigin(size)
             mode = "mouse"
         }
         let placed = Self.clampOnScreen(origin: origin, size: size)
         panel.setFrameOrigin(placed)
+        Self.writeDebug("mode=\(mode) panelAppKit=(\(Int(placed.x)),\(Int(placed.y))) size=\(Int(size.width))x\(Int(size.height))")
+    }
 
-        let caretStr = lastCaretRect.map { "(\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height)))" } ?? "nil"
-        Self.writeDebug("mode=\(mode) caretAX=\(caretStr) panelAppKit=(\(Int(placed.x)),\(Int(placed.y))) screenH=\(Int(Self.primaryScreenHeight() ?? 0))")
+    private static func mouseOrigin(_ size: NSSize) -> NSPoint {
+        let m = NSEvent.mouseLocation
+        return NSPoint(x: m.x + 12, y: m.y - size.height - 4)
     }
 
     private static func writeDebug(_ line: String) {
@@ -132,7 +155,7 @@ final class OverlayController {
     /// Show a suggestion at a fixed AppKit point — used by the overlay demo to
     /// visually verify rendering without the capture pipeline.
     func debugShow(_ text: String, atAppKitPoint point: NSPoint, lineHeight: CGFloat = 22) {
-        lastCaretRect = nil
+        lastAnchor = .mouse
         lastLineHeight = lineHeight
         render(text)
         panel.setFrameOrigin(Self.clampOnScreen(origin: point, size: panel.frame.size))

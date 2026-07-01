@@ -60,6 +60,7 @@ final class CompletionEngine {
                 await MainActor.run { [weak self] in
                     guard let self, self.generation == gen else { return }
                     self.cache.set(final, forKey: context.cacheKey)
+                    Self.writeOutcome(final.isEmpty ? "EMPTY (model returned nothing)" : "OK: \(final)")
                     onComplete(final.isEmpty ? nil : final)
                 }
             } catch is CancellationError {
@@ -67,6 +68,7 @@ final class CompletionEngine {
             } catch {
                 Log.engine.error("completion failed: \(error.localizedDescription, privacy: .public)")
                 Log.debug("engine", "completion failed: \(error.localizedDescription)")
+                Self.writeOutcome("ERROR: \(error.localizedDescription)")
                 await MainActor.run { [weak self] in
                     guard let self, self.generation == gen else { return }
                     onComplete(nil)
@@ -80,5 +82,15 @@ final class CompletionEngine {
         currentTask = nil
         // Invalidate any callbacks already enqueued by the cancelled task.
         generation &+= 1
+    }
+
+    /// Record the most recent completion outcome (for troubleshooting) to
+    /// ~/Library/Application Support/Cue/completion.txt.
+    private static func writeOutcome(_ line: String) {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? (line + "\n").write(to: dir.appendingPathComponent("completion.txt"),
+                                 atomically: true, encoding: .utf8)
     }
 }

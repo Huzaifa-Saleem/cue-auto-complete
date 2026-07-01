@@ -72,14 +72,29 @@ final class OverlayController {
     private func position() {
         let size = panel.frame.size
         let origin: NSPoint
+        let mode: String
         if let rect = lastCaretRect, let p = Self.appKitCaretBottomLeft(forAXRect: rect) {
             // Start the ghost just after the caret, baseline-aligned to the line.
             origin = NSPoint(x: p.x, y: p.y)
+            mode = "caret"
         } else {
             let m = NSEvent.mouseLocation
             origin = NSPoint(x: m.x + 12, y: m.y - size.height - 4)
+            mode = "mouse"
         }
-        panel.setFrameOrigin(Self.clampOnScreen(origin: origin, size: size))
+        let placed = Self.clampOnScreen(origin: origin, size: size)
+        panel.setFrameOrigin(placed)
+
+        let caretStr = lastCaretRect.map { "(\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height)))" } ?? "nil"
+        Self.writeDebug("mode=\(mode) caretAX=\(caretStr) panelAppKit=(\(Int(placed.x)),\(Int(placed.y))) screenH=\(Int(Self.primaryScreenHeight() ?? 0))")
+    }
+
+    private static func writeDebug(_ line: String) {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? (line + "\n").write(to: dir.appendingPathComponent("overlay.txt"),
+                                 atomically: true, encoding: .utf8)
     }
 
     /// Convert an AX caret rect (top-left origin, global) to the AppKit

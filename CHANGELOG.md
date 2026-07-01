@@ -4,6 +4,35 @@ All notable changes to Cue are documented here. Dates are ISO-8601.
 
 ## [Unreleased]
 
+### Recommendation engine — enterprise-grade reliability
+
+A ground-up rework of *when* Cue suggests and *whether* it shows a completion, so
+it triggers reliably without noisy or incorrect ghost text.
+
+- **TriggerPolicy** — requests fire only at real moments. A per-keystroke
+  classifier (word / boundary / delete / navigate / submit / ignore) plus an
+  accept-cooldown and a hard rate floor mean deletions, arrows, Enter, and
+  chords no longer fire requests. A context gate requires enough text, a long
+  enough current word, and a clear right-context (no mid-word/mid-line requests).
+- **Confidence gate** — the default model (`gpt-4.1-nano`) now returns token
+  logprobs; a completion is suppressed if its mean token probability is below
+  threshold (stricter for very short ones) or any token is too unlikely — the
+  main defense against fluent-but-wrong suggestions. A single `SuggestionGate`
+  also suppresses duplicates of following text, echoes of typed/history/screen
+  text, re-suggestions of just-deleted text, dangling punctuation, and
+  over-long output. The engine caches raw output and re-gates on every delivery.
+- **Modality-aware generation** — per-app profiles set token budget,
+  temperature, stop, and single/multi-line (terse for chat, longer multi-line
+  for code, deterministic for shell). Suffix-aware prompting (`<|cursor|>`) fills
+  in the middle without repeating what follows.
+- **RequestGovernor** — circuit breaker + rate limiter: a bad key (401/403) or
+  missing model (404) pauses requests until fixed (surfaced in the menu), 429
+  honors `Retry-After`, and a 60/min cap bounds cost. Bounded request timeouts.
+- **Reliability** — event tap self-heals on sleep/wake; Accessibility calls are
+  time-bounded so a hung app can't freeze the tap; diagnostics write off the
+  main thread. Default model is now `gpt-4.1-nano` (deterministic, scorable);
+  gpt-5.x stay selectable.
+
 ### Added
 - **Prefix-accept**: type the next character(s) of a suggestion and it shrinks
   instead of dismissing — accept word-by-word with no new request.

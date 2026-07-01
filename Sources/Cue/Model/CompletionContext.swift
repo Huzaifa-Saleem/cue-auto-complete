@@ -44,6 +44,14 @@ struct CompletionContext: Equatable {
         guard let next = textAfterCaret.first else { return false }
         return next.isLetter || next.isNumber
     }
+
+    /// True when the caret is at a clean insertion point: nothing follows, or only
+    /// whitespace / a closing bracket. Completing before other text (e.g. `foo|,`)
+    /// tends to duplicate or clash, so we suppress there.
+    var rightContextIsClear: Bool {
+        guard let n = textAfterCaret.first else { return true }
+        return n.isWhitespace || ")]}>".contains(n)
+    }
 }
 
 extension CompletionContext {

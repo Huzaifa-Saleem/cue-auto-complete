@@ -38,6 +38,11 @@ final class CueController {
     private var lastClickAppKit: NSPoint?
     private var lastClickApp: String?
 
+    // Trigger policy.
+    private var policy = TriggerPolicy()
+    private var lastAcceptAt = Date.distantPast
+    private var lastRequestAt = Date.distantPast
+
     // Suggestion state.
     private var suggestionVisible = false
     private var currentSuggestion = ""
@@ -156,7 +161,10 @@ final class CueController {
 
         settings.$debounceMs
             .dropFirst()
-            .sink { [weak self] ms in self?.debouncer.interval = ms / 1000 }
+            .sink { [weak self] ms in
+                self?.policy.wordDebounce = ms / 1000
+                self?.policy.boundaryDebounce = min(ms / 1000, 0.10)
+            }
             .store(in: &cancellables)
 
         // The tap must also stay alive (just for the hotkey) when suggestions are
@@ -281,17 +289,29 @@ final class CueController {
             dismissSuggestion()
         }
 
-        // Command/Control chords are shortcuts, not typing.
-        if event.flags.contains(.maskCommand) || event.flags.contains(.maskControl) {
+        // Fast trigger gate (runs in the tap): only request at word/boundary
+        // moments with real signal, and enforce accept-cooldown + rate floor.
+        let isChord = event.flags.contains(.maskCommand) || event.flags.contains(.maskControl)
+        let kind = EditKind.classify(keyCode: event.keyCode, characters: event.characters)
+        let now = Date()
+        switch policy.decideFast(.init(
+            kind: kind, isChord: isChord,
+            timeSinceAccept: now.timeIntervalSince(lastAcceptAt),
+            timeSinceRequest: now.timeIntervalSince(lastRequestAt))
+        ) {
+        case .skip:
+            debouncer.cancel()           // a real edit followed by a skip cancels stale work
+            return false
+        case .request(let interval):
+            debouncer.interval = interval
+            debouncer.call { [weak self] in self?.captureAndComplete() }
             return false
         }
-
-        debouncer.call { [weak self] in self?.captureAndComplete() }
-        return false
     }
 
     private func acceptSuggestion() {
         let text = currentSuggestion
+        lastAcceptAt = Date()
         dismissSuggestion()
         injector.insert(text)
         // Keep the shadow buffer in sync with the injected text.
@@ -337,14 +357,11 @@ final class CueController {
 
         var context: CompletionContext
         let source: String
+        let rightClear: Bool
         if axUsable, let axContext {
-            guard !axContext.caretSplitsWord else {
-                Self.writeCapture("app=\(app ?? "?") role=\(state?.role ?? "?") result=mid-word")
-                dismissSuggestion()
-                return
-            }
             context = axContext
             source = "ax"
+            rightClear = axContext.rightContextIsClear
         } else {
             let before = shadow.textBeforeCaret
             guard !before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -359,7 +376,28 @@ final class CueController {
                 caretScreenRect: state?.caretRect ?? Self.anchor(fromElementFrame: frame)
             )
             source = "shadow"
+            rightClear = shadow.rightContextIsClear
         }
+
+        // Context gate: enough signal, at a clean insertion point, not mid-word.
+        let before = context.textBeforeCaret
+        let nonWhitespace = before.reduce(0) { $0 + ($1.isWhitespace ? 0 : 1) }
+        let currentWordLen = before.reversed().prefix { !$0.isWhitespace }.count
+        let lastIsBoundary = before.last.map { $0.isWhitespace || $0.isPunctuation } ?? true
+        switch policy.decideContext(.init(
+            nonWhitespaceCount: nonWhitespace,
+            currentWordLen: currentWordLen,
+            rightContextIsClear: rightClear,
+            lastCharIsBoundary: lastIsBoundary)
+        ) {
+        case .skip(let reason):
+            Self.writeCapture("app=\(app ?? "?") source=\(source) result=\(reason)")
+            dismissSuggestion()
+            return
+        case .request:
+            break
+        }
+        lastRequestAt = Date()
 
         Self.writeCapture("app=\(app ?? "?") source=\(source) len=\(context.textBeforeCaret.count) result=REQUESTING")
 

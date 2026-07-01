@@ -17,6 +17,18 @@ final class ShadowBuffer {
         String(text.prefix(min(caret, text.count)))
     }
 
+    var charAfterCaret: Character? {
+        let c = min(caret, text.count)
+        guard c < text.count else { return nil }
+        return text[text.index(text.startIndex, offsetBy: c)]
+    }
+
+    /// See `CompletionContext.rightContextIsClear`.
+    var rightContextIsClear: Bool {
+        guard let n = charAfterCaret else { return true }
+        return n.isWhitespace || ")]}>".contains(n)
+    }
+
     func reset() {
         text = ""
         caret = 0

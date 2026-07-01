@@ -41,6 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        // Re-opening the app (double-click, or `open Cue.app`) shows Settings.
+        controller?.openSettings()
+        return true
+    }
+
     private func runOverlayDemo() {
         let overlay = OverlayController()
         overlayDemo = overlay

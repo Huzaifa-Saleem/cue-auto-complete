@@ -70,6 +70,52 @@ final class RewriteService {
         return content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Free-form "Ask AI": follow an arbitrary instruction and return text to
+    /// insert at the cursor (optionally acting on a selection).
+    func ask(instruction: String, selection: String?) async throws -> String {
+        guard let key = apiKey(), !key.isEmpty else { throw CueError.missingAPIKey }
+
+        let system = """
+        You are a helpful writing assistant embedded in the user's text field. \
+        Follow the instruction and output ONLY the resulting text to insert — no \
+        preamble, no quotes, no explanation.
+        """
+        var user = instruction
+        if let selection, !selection.trimmingCharacters(in: .whitespaces).isEmpty {
+            user += "\n\nThe user's selected text:\n\"\"\"\n\(selection)\n\"\"\""
+        }
+
+        let body: [String: Any] = [
+            "model": model(),
+            "messages": [
+                ["role": "system", "content": system],
+                ["role": "user", "content": user]
+            ],
+            "temperature": 0.4,
+            "max_tokens": 800,
+            "store": false
+        ]
+
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw CueError.badResponse }
+        guard http.statusCode == 200 else {
+            let message = String(data: data, encoding: .utf8) ?? ""
+            let retryAfter = http.value(forHTTPHeaderField: "retry-after").flatMap { TimeInterval($0) }
+            throw CueError.api(status: http.statusCode, message: message, retryAfter: retryAfter)
+        }
+        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+        guard let content = decoded.choices.first?.message.content, !content.isEmpty else {
+            throw CueError.badResponse
+        }
+        return content.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private struct ChatResponse: Decodable {
         struct Choice: Decodable {
             struct Message: Decodable { let content: String? }

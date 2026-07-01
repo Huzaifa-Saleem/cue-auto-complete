@@ -37,6 +37,7 @@ final class CueController {
         model: { AppSettings.shared.rewriteModel }
     )
     private let rewritePalette = RewritePaletteController()
+    private let commandPalette = CommandPaletteController()
 
     // Voice-to-text feature.
     private let voiceService = VoiceService()
@@ -272,10 +273,10 @@ final class CueController {
     private func handleKeyDown(_ event: InputMonitor.KeyEvent) -> Bool {
         let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
 
-        // Global toggle hotkey (⌃⌥Space) works whether enabled or paused.
+        // Command palette (⌃⌥Space) — the unified launcher.
         if settings.toggleHotkeyEnabled, event.keyCode == KeyCode.space,
            mods == [.maskControl, .maskAlternate] {
-            toggleEnabled()
+            DispatchQueue.main.async { [weak self] in self?.openCommandPalette() }
             return true
         }
 
@@ -419,6 +420,110 @@ final class CueController {
                 }
             }
         }
+    }
+
+    // MARK: - Command palette
+
+    private func openCommandPalette() {
+        let targetApp = NSWorkspace.shared.frontmostApplication
+        let selection = selectionService.capture()
+        let suggestion = (suggestionVisible && !currentSuggestion.isEmpty) ? currentSuggestion : nil
+        dismissSuggestion()   // don't leave inline ghost text behind the palette
+
+        var items: [CommandItem] = []
+        if let suggestion {
+            items.append(CommandItem(title: "Insert suggestion", subtitle: suggestion,
+                                     icon: "text.cursor", kind: .insertSuggestion(suggestion)))
+        }
+        if let selection, !selection.text.trimmingCharacters(in: .whitespaces).isEmpty {
+            for action in RewriteAction.allCases {
+                items.append(CommandItem(title: action.title, subtitle: "Rewrite the selection",
+                                         icon: action.icon, kind: .rewrite(action)))
+            }
+        }
+        if settings.voiceEnabled {
+            items.append(CommandItem(title: "Dictate", subtitle: "Voice-to-text",
+                                     icon: "mic.fill", kind: .dictate))
+        }
+        items.append(CommandItem(title: settings.isEnabled ? "Pause Cue" : "Resume Cue",
+                                 subtitle: nil, icon: settings.isEnabled ? "pause.circle" : "play.circle",
+                                 kind: .pauseToggle(settings.isEnabled)))
+        items.append(CommandItem(title: "Settings…", subtitle: nil, icon: "gearshape", kind: .settings))
+
+        commandPalette.show(items: items, onRun: { [weak self] item in
+            self?.runCommand(item, selection: selection, targetApp: targetApp)
+        }, onCancel: {})
+    }
+
+    private func runCommand(_ item: CommandItem, selection: SelectionService.Selection?,
+                            targetApp: NSRunningApplication?) {
+        switch item.kind {
+        case .insertSuggestion(let text):
+            commandPalette.close()
+            insertIntoTarget(text, selection: selection, targetApp: targetApp)
+
+        case .rewrite(let action):
+            guard let selection, !selection.text.trimmingCharacters(in: .whitespaces).isEmpty else {
+                commandPalette.setStatus("Select some text first, then reopen the palette.")
+                return
+            }
+            commandPalette.setBusy(true)
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let result = try await self.rewriteService.rewrite(selection.text, action: action)
+                    await MainActor.run {
+                        self.commandPalette.close()
+                        self.selectionService.replace(selection, with: result, targetApp: targetApp)
+                    }
+                } catch { await self.showPaletteError(error) }
+            }
+
+        case .ask(let prompt):
+            commandPalette.setBusy(true)
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let result = try await self.rewriteService.ask(instruction: prompt, selection: selection?.text)
+                    await MainActor.run {
+                        self.commandPalette.close()
+                        self.insertIntoTarget(result, selection: selection, targetApp: targetApp)
+                    }
+                } catch { await self.showPaletteError(error) }
+            }
+
+        case .dictate:
+            commandPalette.close()
+            toggleDictation()
+
+        case .pauseToggle:
+            commandPalette.close()
+            toggleEnabled()
+
+        case .settings:
+            commandPalette.close()
+            openSettings()
+        }
+    }
+
+    /// Insert text into the previously-focused app: replace the selection if
+    /// there was one, else re-activate and type at the cursor.
+    private func insertIntoTarget(_ text: String, selection: SelectionService.Selection?,
+                                  targetApp: NSRunningApplication?) {
+        if let selection, !selection.text.trimmingCharacters(in: .whitespaces).isEmpty {
+            selectionService.replace(selection, with: text, targetApp: targetApp)
+        } else {
+            targetApp?.activate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                self?.injector.insert(text)
+            }
+        }
+    }
+
+    @MainActor
+    private func showPaletteError(_ error: Error) {
+        let message = (error as? CueError)?.errorDescription ?? error.localizedDescription
+        commandPalette.setStatus(message)
     }
 
     // MARK: - Voice-to-text

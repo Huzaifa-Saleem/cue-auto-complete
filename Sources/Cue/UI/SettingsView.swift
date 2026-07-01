@@ -38,8 +38,8 @@ private struct GeneralTab: View {
                 Toggle("Enable suggestions", isOn: $settings.isEnabled)
                 Text("When on, Cue suggests completions as you type. Press Tab to accept.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Toggle hotkey (⌃⌥Space)", isOn: $settings.toggleHotkeyEnabled)
-                Text("Pause or resume Cue from any app with Control-Option-Space.")
+                Toggle("Command palette (⌃⌥Space)", isOn: $settings.toggleHotkeyEnabled)
+                Text("Press Control-Option-Space anywhere to open the Cue palette: insert the current suggestion, rewrite the selection, dictate, pause/resume, or Ask AI for anything.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

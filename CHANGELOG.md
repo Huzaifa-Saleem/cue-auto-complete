@@ -4,6 +4,16 @@ All notable changes to Cue are documented here. Dates are ISO-8601.
 
 ## [Unreleased]
 
+### Command palette (⌃⌥Space) — the unified launcher
+
+Press **⌃⌥Space** anywhere to open a Spotlight-style palette that's always
+correctly positioned (screen-centered) — which sidesteps the caret-position
+problem in apps that hide it. From the palette you can: insert the current
+autocomplete suggestion, run any rewrite action on the selection, start
+dictation, pause/resume Cue, open Settings, or type a free **"Ask AI"** prompt
+("write a reply saying I'll be late", "translate to Spanish") and insert the
+result at your cursor. Pause/Resume moved here from the old ⌃⌥Space toggle.
+
 ### Voice-to-text / dictation (⌃⌥D)
 
 Press **⌃⌥D** to start dictating, speak, and press it again to stop — the

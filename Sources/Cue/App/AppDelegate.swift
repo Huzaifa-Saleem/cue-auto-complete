@@ -44,6 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Command palette demo.
+        if ProcessInfo.processInfo.environment["CUE_CMD_DEMO"] != nil {
+            runCommandDemo()
+            return
+        }
+
         // A menu-bar (accessory) app has no menu bar, but NSApplication still
         // routes main-menu key equivalents to the key window — without this,
         // Cmd-C/V/X/A don't work in the settings text fields.
@@ -173,6 +179,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      near: nil, onPick: { _ in }, onCancel: {})
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
             FileHandle.standardError.write(Data("PALETTE_DEMO shown=\(palette.model.state == .actions)\n".utf8))
+            NSApp.terminate(nil)
+        }
+    }
+
+    private var commandDemo: CommandPaletteController?
+
+    private func runCommandDemo() {
+        let palette = CommandPaletteController()
+        commandDemo = palette
+        let items = [
+            CommandItem(title: "Insert suggestion", subtitle: "the quick brown fox", icon: "text.cursor", kind: .insertSuggestion("x")),
+            CommandItem(title: "Make Professional", subtitle: "Rewrite the selection", icon: "briefcase", kind: .rewrite(.professional)),
+            CommandItem(title: "Dictate", subtitle: "Voice-to-text", icon: "mic.fill", kind: .dictate),
+            CommandItem(title: "Settings…", subtitle: nil, icon: "gearshape", kind: .settings)
+        ]
+        palette.show(items: items, onRun: { _ in }, onCancel: {})
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            FileHandle.standardError.write(Data("CMD_DEMO open=\(palette.isOpen) rows=\(palette.model.rows.count)\n".utf8))
             NSApp.terminate(nil)
         }
     }

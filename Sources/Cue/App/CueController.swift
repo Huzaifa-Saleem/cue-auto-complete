@@ -84,6 +84,16 @@ final class CueController {
             self.shadow.reset()
         }
 
+        // The OS disables event taps across sleep/wake; recover immediately
+        // rather than waiting for the 2s watchdog.
+        let wc = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            wc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.needsTap else { return }
+                self.monitor.ensureEnabled()
+            }
+        }
+
         if settings.engine == .local { localProvider.prewarm() }
 
         if !permissions.hasAccessibility { permissions.requestAccessibility() }
@@ -193,9 +203,9 @@ final class CueController {
     private func applyState() {
         if needsTap {
             // Active tap (so we can swallow Tab/Esc); gated by Accessibility on
-            // macOS 26. `start()` returns false if the tap can't be created, and
-            // the watch timer retries once permission is granted.
-            monitor.start()
+            // macOS 26. `ensureEnabled()` creates it, or re-enables it if the OS
+            // disabled it; the watch timer retries once permission is granted.
+            monitor.ensureEnabled()
         } else {
             monitor.stop()
         }
@@ -208,9 +218,7 @@ final class CueController {
     private func startPermissionWatch() {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            if self.needsTap && !self.monitor.isRunning {
-                self.monitor.start()
-            }
+            if self.needsTap { self.monitor.ensureEnabled() }
             self.menuBar.refresh()
         }
     }

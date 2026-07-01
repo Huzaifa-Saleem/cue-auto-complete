@@ -27,7 +27,25 @@ final class InputMonitor {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
-    var isRunning: Bool { eventTap != nil }
+    /// The tap is only truly "running" if it exists AND the OS hasn't disabled it
+    /// (which happens on sleep/wake and some security events).
+    var isRunning: Bool {
+        guard let tap = eventTap else { return false }
+        return CGEvent.tapIsEnabled(tap: tap)
+    }
+
+    /// Make sure the tap exists and is enabled — creating it if needed, or
+    /// re-enabling it if the OS silently disabled it. Called by the watchdog and
+    /// on wake/session-active.
+    func ensureEnabled() {
+        if let tap = eventTap {
+            if !CGEvent.tapIsEnabled(tap: tap) {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+        } else {
+            _ = start()
+        }
+    }
 
     @discardableResult
     func start() -> Bool {

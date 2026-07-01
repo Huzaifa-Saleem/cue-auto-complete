@@ -29,6 +29,13 @@ final class AccessibilityReader {
     private let systemWide = AXUIElementCreateSystemWide()
     private var coaxedPIDs = Set<pid_t>()
 
+    init() {
+        // Never block the main thread (which also services the event tap) for
+        // more than 250ms on any AX round-trip. Setting the timeout on the
+        // system-wide element applies to all elements without a specific timeout.
+        AXUIElementSetMessagingTimeout(systemWide, 0.25)
+    }
+
     /// Reads the current focused text element, or nil if there isn't an editable
     /// one (or it's a secure field, or AX text isn't exposed).
     func readFocusedText() -> FocusedTextState? {

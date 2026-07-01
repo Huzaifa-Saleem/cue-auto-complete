@@ -24,7 +24,11 @@ final class AppSettings: ObservableObject {
     /// the UI can show key status without reading the secret.
     @Published private(set) var hasAPIKey: Bool = false
 
-    static let availableModels = ["gpt-5.4-nano", "gpt-5.4-mini", "gpt-4.1-nano", "gpt-4.1-mini", "gpt-4o-mini"]
+    // gpt-4.1-nano is the inline default: it supports logprobs (confidence
+    // gating), a `stop` sequence, and a low temperature for stable, deterministic
+    // ghost text. gpt-5.x are reasoning models (no logprobs/stop, forced
+    // temperature) — available, but not ideal for inline suggestions.
+    static let availableModels = ["gpt-4.1-nano", "gpt-4.1-mini", "gpt-5.4-nano", "gpt-5.4-mini", "gpt-4o-mini"]
 
     static let defaultExclusions = [
         "com.1password.1password",
@@ -37,11 +41,12 @@ final class AppSettings: ObservableObject {
         isEnabled = defaults.bool(forKey: Keys.enabled)
         engine = defaults.string(forKey: Keys.engine).flatMap(EngineChoice.init) ?? .openai
         var loadedModel = defaults.string(forKey: Keys.model) ?? Self.availableModels[0]
-        // One-time: move users on the old default onto the new default model.
-        if !defaults.bool(forKey: Keys.modelMigratedV2) {
-            defaults.set(true, forKey: Keys.modelMigratedV2)
-            if loadedModel == "gpt-4.1-nano" {
-                loadedModel = Self.availableModels[0]
+        // V3: reverse the earlier V2 force-move to the reasoning model; the
+        // confidence-capable gpt-4.1-nano is the better inline default.
+        if !defaults.bool(forKey: Keys.modelMigratedV3) {
+            defaults.set(true, forKey: Keys.modelMigratedV3)
+            if loadedModel == "gpt-5.4-nano" {
+                loadedModel = "gpt-4.1-nano"
                 defaults.set(loadedModel, forKey: Keys.model)
             }
         }
@@ -101,5 +106,6 @@ final class AppSettings: ObservableObject {
         static let toggleHotkey = "CueToggleHotkeyEnabled"
         static let screenContext = "CueUseScreenContext"
         static let modelMigratedV2 = "CueModelMigratedV2"
+        static let modelMigratedV3 = "CueModelMigratedV3"
     }
 }

@@ -60,6 +60,16 @@ final class AccessibilityReader {
         )
     }
 
+    /// Screen frame of the frontmost app's focused window, used as a coarse
+    /// anchor when a focused text element/caret isn't available.
+    func focusedWindowFrame() -> CGRect? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        guard let winRef = copyAttribute(axApp, kAXFocusedWindowAttribute),
+              CFGetTypeID(winRef) == AXUIElementGetTypeID() else { return nil }
+        return elementFrame(winRef as! AXUIElement)
+    }
+
     /// Screen frame of an element from its AX position + size.
     private func elementFrame(_ element: AXUIElement) -> CGRect? {
         guard let posRef = copyAttribute(element, kAXPositionAttribute),

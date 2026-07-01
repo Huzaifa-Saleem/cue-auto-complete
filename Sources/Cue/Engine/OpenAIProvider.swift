@@ -76,18 +76,26 @@ final class OpenAIProvider: CompletionProvider {
     // MARK: - Request construction
 
     private func requestBody(_ context: CompletionContext) -> [String: Any] {
-        [
+        var body: [String: Any] = [
             "model": model,
             "messages": [
                 ["role": "system", "content": Prompts.system(for: context)],
                 ["role": "user", "content": Prompts.user(context)]
             ],
-            "max_tokens": maxTokens,
-            "temperature": 0.3,
             "stream": true,
             "store": false,
             "stop": ["\n"]
         ]
+        if model.hasPrefix("gpt-5") {
+            // GPT-5 family: reasoning model params. Keep reasoning minimal for
+            // latency; these models require the default temperature.
+            body["max_completion_tokens"] = maxTokens
+            body["reasoning_effort"] = "minimal"
+        } else {
+            body["max_tokens"] = maxTokens
+            body["temperature"] = 0.3
+        }
+        return body
     }
 
     // MARK: - Stream decoding

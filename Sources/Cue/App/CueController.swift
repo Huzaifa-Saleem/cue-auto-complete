@@ -80,6 +80,9 @@ final class CueController {
 
         if !permissions.hasAccessibility { permissions.requestAccessibility() }
         if !permissions.hasInputMonitoring { permissions.requestInputMonitoring() }
+        if settings.useScreenContext && !ScreenContextManager.hasPermission {
+            ScreenContextManager.requestPermission()
+        }
 
         // First-run onboarding: open Settings so the user can grant permissions
         // and add an API key.
@@ -329,10 +332,11 @@ final class CueController {
                 dismissSuggestion()
                 return
             }
+            let frame = state?.elementFrame ?? reader.focusedWindowFrame()
             context = CompletionContext(
                 shadowTextBeforeCaret: before,
                 appBundleID: app,
-                caretScreenRect: state?.caretRect ?? Self.anchor(fromElementFrame: state?.elementFrame)
+                caretScreenRect: state?.caretRect ?? Self.anchor(fromElementFrame: frame)
             )
             source = "shadow"
         }

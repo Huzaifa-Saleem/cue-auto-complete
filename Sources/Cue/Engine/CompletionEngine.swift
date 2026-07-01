@@ -44,7 +44,8 @@ final class CompletionEngine {
         _ context: CompletionContext,
         gate: GateContext = GateContext(),
         onUpdate: @escaping (String) -> Void,
-        onComplete: @escaping (String?) -> Void
+        onComplete: @escaping (String?) -> Void,
+        onFailure: @escaping (Error) -> Void = { _ in }
     ) {
         currentTask?.cancel()
         generation &+= 1
@@ -100,7 +101,7 @@ final class CompletionEngine {
                 Self.writeOutcome(nil, verdict: .init(text: nil, reason: "ERROR: \(error.localizedDescription)"))
                 await MainActor.run { [weak self] in
                     guard let self, self.generation == gen else { return }
-                    onComplete(nil)
+                    onFailure(error)
                 }
             }
         }
@@ -117,9 +118,6 @@ final class CompletionEngine {
     private static func writeOutcome(_ suggestion: Suggestion?, verdict: SuggestionGate.Verdict) {
         let conf = suggestion?.confidence.map { String(format: "mean=%.2f min=%.1f n=%d", $0.meanProb, $0.minLogprob, $0.tokenCount) } ?? "conf=-"
         let status = verdict.text != nil ? "OK len=\(verdict.text?.count ?? 0) \(conf)" : "reject=\(verdict.reason) \(conf)"
-        let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try? (status + "\n").write(to: dir.appendingPathComponent("completion.txt"), atomically: true, encoding: .utf8)
+        Diag.write("completion.txt", status)
     }
 }

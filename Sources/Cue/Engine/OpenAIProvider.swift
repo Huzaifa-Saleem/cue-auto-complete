@@ -27,6 +27,14 @@ final class OpenAIProvider: CompletionProvider {
     private let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
     private let maxTokens: Int
 
+    /// Ephemeral (no shared cache/cookies) with bounded timeouts — never hang.
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 15
+        return URLSession(configuration: config)
+    }()
+
     init(model: String = "gpt-4.1-nano", maxTokens: Int = 24, apiKey: @escaping () -> String?) {
         self._model = model
         self.maxTokens = maxTokens
@@ -41,17 +49,18 @@ final class OpenAIProvider: CompletionProvider {
 
                     var request = URLRequest(url: endpoint)
                     request.httpMethod = "POST"
-                    request.timeoutInterval = 15
+                    request.timeoutInterval = 8
                     request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(context))
 
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    let (bytes, response) = try await session.bytes(for: request)
                     guard let http = response as? HTTPURLResponse else { throw CueError.badResponse }
                     guard http.statusCode == 200 else {
                         var message = ""
                         for try await line in bytes.lines { message += line }
-                        throw CueError.api(status: http.statusCode, message: message)
+                        let retryAfter = http.value(forHTTPHeaderField: "retry-after").flatMap { TimeInterval($0) }
+                        throw CueError.api(status: http.statusCode, message: message, retryAfter: retryAfter)
                     }
 
                     func clean(_ acc: String) -> String {

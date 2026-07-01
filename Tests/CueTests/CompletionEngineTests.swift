@@ -4,6 +4,7 @@ import XCTest
 /// A controllable provider that yields a fixed sequence of cumulative partials.
 private final class MockProvider: CompletionProvider {
     let displayName = "Mock"
+    var revealPartials: Bool { true }
     let partials: [String]
     let delayNs: UInt64
 
@@ -12,7 +13,7 @@ private final class MockProvider: CompletionProvider {
         self.delayNs = delayNs
     }
 
-    func stream(_ context: CompletionContext) -> AsyncThrowingStream<String, Error> {
+    func stream(_ context: CompletionContext) -> AsyncThrowingStream<Suggestion, Error> {
         let partials = self.partials
         let delayNs = self.delayNs
         return AsyncThrowingStream { continuation in
@@ -20,7 +21,8 @@ private final class MockProvider: CompletionProvider {
                 for p in partials {
                     if Task.isCancelled { break }
                     if delayNs > 0 { try? await Task.sleep(nanoseconds: delayNs) }
-                    continuation.yield(p)
+                    // High confidence so the gate passes these test values.
+                    continuation.yield(Suggestion(text: p, confidence: Confidence(avgLogprob: -0.01, minLogprob: -0.02, tokenCount: 3)))
                 }
                 continuation.finish()
             }

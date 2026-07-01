@@ -28,6 +28,10 @@ final class CueController {
     private let localProvider = LocalProvider()
     private let shadow = ShadowBuffer()
     private let history = SessionHistory()
+    private let governor = RequestGovernor()
+
+    /// A user-facing "paused" reason (bad key / rate limit), surfaced in the menu.
+    var pausedReason: String? { governor.pausedReason }
 
     private var menuBar: MenuBarController!
     private var settingsWindow: SettingsWindowController?
@@ -122,23 +126,14 @@ final class CueController {
     }
 
     /// Write a one-line status to a known file so it can be inspected without the
-    /// system log (useful for support/debugging).
+    /// system log (useful for support/debugging). Off-main via `Diag`.
     private static func writeDiagnostic(_ line: String) {
-        let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("diagnostic.txt")
-        try? (line + "\n").write(to: url, atomically: true, encoding: .utf8)
+        Diag.write("diagnostic.txt", line)
     }
 
-    /// Overwrite a file with the most recent capture outcome, for diagnosing
-    /// per-app coverage.
+    /// Most recent capture outcome, for diagnosing per-app coverage.
     private static func writeCapture(_ line: String) {
-        let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("capture.txt")
-        try? (line + "\n").write(to: url, atomically: true, encoding: .utf8)
+        Diag.write("capture.txt", line)
     }
 
     // MARK: - Settings observation
@@ -172,6 +167,12 @@ final class CueController {
         settings.$toggleHotkeyEnabled
             .dropFirst()
             .sink { [weak self] _ in self?.applyState() }
+            .store(in: &cancellables)
+
+        // Changing the API key clears a "bad key" breaker.
+        settings.$hasAPIKey
+            .dropFirst()
+            .sink { [weak self] _ in self?.governor.clear(); self?.menuBar.refresh() }
             .store(in: &cancellables)
     }
 
@@ -412,6 +413,14 @@ final class CueController {
             context.screenContext = screenContext.recentText()
         }
 
+        // Circuit breaker + rate limiter: don't fire when the key/model is known
+        // bad or we're rate limited or over the per-minute cap.
+        guard governor.allow() else {
+            Self.writeCapture("app=\(app ?? "?") result=governor-\(governor.pausedReason ?? "rate-cap")")
+            dismissSuggestion()
+            return
+        }
+
         // Models that don't return logprobs (gpt-5.x reasoning models, on-device)
         // can't be confidence-scored → the gate uses a stricter structural check.
         let strict = settings.engine == .local || settings.model.hasPrefix("gpt-5")
@@ -425,11 +434,21 @@ final class CueController {
                 self?.present(partial, anchor: anchor, final: false)
             },
             onComplete: { [weak self] final in
+                guard let self else { return }
+                self.governor.clear()          // a successful response clears any breaker
                 if let final, !final.isEmpty {
-                    self?.present(final, anchor: anchor, final: true)
+                    self.present(final, anchor: anchor, final: true)
                 } else {
-                    self?.dismissSuggestion()
+                    self.dismissSuggestion()
                 }
+            },
+            onFailure: { [weak self] error in
+                guard let self else { return }
+                if let status = (error as? CueError)?.httpStatus {
+                    self.governor.note(status: status, retryAfter: (error as? CueError)?.retryAfter)
+                    self.menuBar.refresh()
+                }
+                self.dismissSuggestion()
             }
         )
     }

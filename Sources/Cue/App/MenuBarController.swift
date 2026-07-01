@@ -44,10 +44,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         guard let controller else { return }
 
-        let header = NSMenuItem(
-            title: controller.isEnabled ? "\(AppInfo.name) is active" : "\(AppInfo.name) is paused",
-            action: nil, keyEquivalent: ""
-        )
+        let headerText: String
+        if let paused = controller.pausedReason {
+            headerText = paused
+        } else {
+            headerText = controller.isEnabled ? "\(AppInfo.name) is active" : "\(AppInfo.name) is paused"
+        }
+        let header = NSMenuItem(title: headerText, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())

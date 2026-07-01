@@ -113,11 +113,7 @@ final class OverlayController {
     }
 
     private static func writeDebug(_ line: String) {
-        let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try? (line + "\n").write(to: dir.appendingPathComponent("overlay.txt"),
-                                 atomically: true, encoding: .utf8)
+        Diag.write("overlay.txt", line)
     }
 
     /// Convert an AX caret rect (top-left origin, global) to the AppKit

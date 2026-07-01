@@ -1,25 +1,30 @@
 import Foundation
 
-/// A source of text completions. Implementations stream the continuation so the
-/// UI can paint the first words as soon as they arrive.
+/// A source of text completions. Implementations stream the suggestion so the UI
+/// can paint the first words as soon as they arrive.
 ///
-/// Each yielded value is the **cumulative** suggestion so far (not a delta), so
-/// consumers can simply display the latest value.
+/// Each yielded `Suggestion.text` is the **cumulative** completion so far (not a
+/// delta). The final yielded value carries a `confidence` when the model exposes
+/// logprobs.
 protocol CompletionProvider: AnyObject {
     var displayName: String { get }
 
-    /// Stream the continuation for `context`. The stream finishes when the model
-    /// is done; it may finish with an error. Cancelling the consuming task (or
-    /// terminating the stream) must cancel the underlying request.
-    func stream(_ context: CompletionContext) -> AsyncThrowingStream<String, Error>
+    /// Whether partial (mid-stream) values should be shown. Providers that stream
+    /// very fast (or want zero flicker) can set this false so only the gated final
+    /// value is presented.
+    var revealPartials: Bool { get }
+
+    func stream(_ context: CompletionContext) -> AsyncThrowingStream<Suggestion, Error>
 }
 
 extension CompletionProvider {
-    /// Convenience: collect the full (final) completion as a single value.
+    var revealPartials: Bool { true }
+
+    /// Convenience: collect the full (final) completion text as a single value.
     func complete(_ context: CompletionContext) async throws -> String {
         var last = ""
         for try await partial in stream(context) {
-            last = partial
+            last = partial.text
         }
         return last
     }

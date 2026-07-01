@@ -9,6 +9,9 @@ import Foundation
 final class OpenAIProvider: CompletionProvider {
 
     let displayName = "OpenAI"
+    // Stream is short (<=~40 tokens) and confidence is only on the final value,
+    // so present final-only: zero flicker, and the gate sees the whole thing.
+    var revealPartials: Bool { false }
 
     /// Mutable so the model can be changed from settings without rebuilding.
     /// Set on the main thread and read on the request's background task, so the
@@ -30,7 +33,7 @@ final class OpenAIProvider: CompletionProvider {
         self.apiKey = apiKey
     }
 
-    func stream(_ context: CompletionContext) -> AsyncThrowingStream<String, Error> {
+    func stream(_ context: CompletionContext) -> AsyncThrowingStream<Suggestion, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -51,7 +54,12 @@ final class OpenAIProvider: CompletionProvider {
                         throw CueError.api(status: http.statusCode, message: message)
                     }
 
+                    func clean(_ acc: String) -> String {
+                        Prompts.stripEcho(Prompts.sanitize(acc), given: context.textBeforeCaret)
+                    }
+
                     var accumulated = ""
+                    var logprobs: [Double] = []
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
                         guard line.hasPrefix("data:") else { continue }
@@ -59,11 +67,18 @@ final class OpenAIProvider: CompletionProvider {
                         if payload == "[DONE]" { break }
                         guard let data = payload.data(using: .utf8),
                               let chunk = try? JSONDecoder().decode(StreamChunk.self, from: data),
-                              let delta = chunk.choices.first?.delta.content, !delta.isEmpty
+                              let choice = chunk.choices.first
                         else { continue }
-                        accumulated += delta
-                        continuation.yield(Prompts.stripEcho(Prompts.sanitize(accumulated), given: context.textBeforeCaret))
+                        if let delta = choice.delta.content, !delta.isEmpty {
+                            accumulated += delta
+                            continuation.yield(Suggestion(text: clean(accumulated), confidence: nil))
+                        }
+                        if let lps = choice.logprobs?.content {
+                            logprobs.append(contentsOf: lps.map { $0.logprob })
+                        }
                     }
+                    // Final value carries the confidence score.
+                    continuation.yield(Suggestion(text: clean(accumulated), confidence: Self.score(logprobs)))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -71,6 +86,16 @@ final class OpenAIProvider: CompletionProvider {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// Confidence from token logprobs: drop a leading near-free token (usually the
+    /// separating space), then geometric-mean + worst token.
+    static func score(_ logprobs: [Double]) -> Confidence? {
+        var v = logprobs
+        if let first = v.first, first > -0.05, v.count > 1 { v.removeFirst() }
+        guard !v.isEmpty else { return nil }
+        let avg = v.reduce(0, +) / Double(v.count)
+        return Confidence(avgLogprob: avg, minLogprob: v.min() ?? avg, tokenCount: v.count)
     }
 
     // MARK: - Request construction
@@ -94,8 +119,9 @@ final class OpenAIProvider: CompletionProvider {
             body["reasoning_effort"] = "none"
         } else {
             body["max_tokens"] = maxTokens
-            body["temperature"] = 0.3
+            body["temperature"] = 0.2      // near-greedy → stable, deterministic ghost text
             body["stop"] = ["\n"]
+            body["logprobs"] = true        // enables the confidence gate
         }
         return body
     }
@@ -105,7 +131,12 @@ final class OpenAIProvider: CompletionProvider {
     private struct StreamChunk: Decodable {
         struct Choice: Decodable {
             struct Delta: Decodable { let content: String? }
+            struct LogProbs: Decodable {
+                struct Token: Decodable { let logprob: Double }
+                let content: [Token]?
+            }
             let delta: Delta
+            let logprobs: LogProbs?
         }
         let choices: [Choice]
     }

@@ -61,7 +61,7 @@ final class LocalProvider: CompletionProvider {
 
     // MARK: - Completion
 
-    func stream(_ context: CompletionContext) -> AsyncThrowingStream<String, Error> {
+    func stream(_ context: CompletionContext) -> AsyncThrowingStream<Suggestion, Error> {
         let prompt = Prompts.user(context)
         return AsyncThrowingStream { continuation in
             let task = Task {
@@ -74,7 +74,9 @@ final class LocalProvider: CompletionProvider {
                         let options = GenerationOptions(temperature: 0.3, maximumResponseTokens: 24)
                         for try await snapshot in session.streamResponse(to: Prompt(prompt), options: options) {
                             if Task.isCancelled { break }
-                            continuation.yield(Prompts.stripEcho(Prompts.sanitize(snapshot.content), given: context.textBeforeCaret))
+                            let text = Prompts.stripEcho(Prompts.sanitize(snapshot.content), given: context.textBeforeCaret)
+                            // On-device model exposes no logprobs → confidence nil.
+                            continuation.yield(Suggestion(text: text, confidence: nil))
                         }
                         continuation.finish()
                     } catch {

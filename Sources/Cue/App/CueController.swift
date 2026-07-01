@@ -412,9 +412,15 @@ final class CueController {
             context.screenContext = screenContext.recentText()
         }
 
+        // Models that don't return logprobs (gpt-5.x reasoning models, on-device)
+        // can't be confidence-scored → the gate uses a stricter structural check.
+        let strict = settings.engine == .local || settings.model.hasPrefix("gpt-5")
+        let gate = CompletionEngine.GateContext(strict: strict)
+
         let anchor = overlayAnchor(state: state)
         engine.complete(
             context,
+            gate: gate,
             onUpdate: { [weak self] partial in
                 self?.present(partial, anchor: anchor, final: false)
             },

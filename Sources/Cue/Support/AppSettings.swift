@@ -19,6 +19,8 @@ final class AppSettings: ObservableObject {
     @Published var excludedBundleIDs: [String] { didSet { defaults.set(excludedBundleIDs, forKey: Keys.excluded) } }
     @Published var toggleHotkeyEnabled: Bool { didSet { defaults.set(toggleHotkeyEnabled, forKey: Keys.toggleHotkey) } }
     @Published var useScreenContext: Bool { didSet { defaults.set(useScreenContext, forKey: Keys.screenContext) } }
+    @Published var rewriteHotkeyEnabled: Bool { didSet { defaults.set(rewriteHotkeyEnabled, forKey: Keys.rewriteHotkey) } }
+    @Published var rewriteModel: String { didSet { defaults.set(rewriteModel, forKey: Keys.rewriteModel) } }
 
     /// Reflects whether a usable API key exists (env or Keychain). Published so
     /// the UI can show key status without reading the secret.
@@ -57,6 +59,9 @@ final class AppSettings: ObservableObject {
         if defaults.object(forKey: Keys.toggleHotkey) == nil { defaults.set(true, forKey: Keys.toggleHotkey) }
         toggleHotkeyEnabled = defaults.bool(forKey: Keys.toggleHotkey)
         useScreenContext = defaults.bool(forKey: Keys.screenContext) // default false
+        if defaults.object(forKey: Keys.rewriteHotkey) == nil { defaults.set(true, forKey: Keys.rewriteHotkey) }
+        rewriteHotkeyEnabled = defaults.bool(forKey: Keys.rewriteHotkey)
+        rewriteModel = defaults.string(forKey: Keys.rewriteModel) ?? "gpt-4.1-mini"
         hasAPIKey = (effectiveAPIKey?.isEmpty == false)
     }
 
@@ -107,5 +112,7 @@ final class AppSettings: ObservableObject {
         static let screenContext = "CueUseScreenContext"
         static let modelMigratedV2 = "CueModelMigratedV2"
         static let modelMigratedV3 = "CueModelMigratedV3"
+        static let rewriteHotkey = "CueRewriteHotkeyEnabled"
+        static let rewriteModel = "CueRewriteModel"
     }
 }

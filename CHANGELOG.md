@@ -4,6 +4,15 @@ All notable changes to Cue are documented here. Dates are ISO-8601.
 
 ## [Unreleased]
 
+### Rewrite / transform text (⌃⌥K)
+
+Cue is now a writing assistant, not just autocomplete. Select text in any app,
+press **⌃⌥K**, and pick a transformation — Improve, Professional, Casual, Fix
+Spelling & Grammar, Concise, Expand, Summarize, Friendlier, Confident. The
+result replaces your selection in place. Works everywhere via the Accessibility
+API with a copy/paste fallback, so there's no caret-position dependency. Uses a
+stronger model by default (`gpt-4.1-mini`, configurable).
+
 ### Recommendation engine — enterprise-grade reliability
 
 A ground-up rework of *when* Cue suggests and *whether* it shows a completion, so

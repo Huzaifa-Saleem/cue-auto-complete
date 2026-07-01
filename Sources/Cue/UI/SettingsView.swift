@@ -43,6 +43,12 @@ private struct GeneralTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("Rewrite") {
+                Toggle("Rewrite hotkey (⌃⌥K)", isOn: $settings.rewriteHotkeyEnabled)
+                Text("Select text in any app, press Control-Option-K, and pick a transformation — make it professional or casual, fix grammar, shorten, expand, and more.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Suggestion engine") {
                 Picker("Engine", selection: $settings.engine) {
                     ForEach(EngineChoice.allCases) { choice in
@@ -156,6 +162,14 @@ private struct OpenAITab: View {
                     ForEach(AppSettings.availableModels, id: \.self) { Text($0).tag($0) }
                 }
                 Text("gpt-4.1-nano is fastest and cheapest. Larger models improve quality at higher latency.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Rewrite model") {
+                Picker("Rewrite", selection: $settings.rewriteModel) {
+                    ForEach(AppSettings.availableModels, id: \.self) { Text($0).tag($0) }
+                }
+                Text("Used for the ⌃⌥K rewrite feature. A stronger model (e.g. gpt-4.1-mini) gives better rewrites; latency matters less here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

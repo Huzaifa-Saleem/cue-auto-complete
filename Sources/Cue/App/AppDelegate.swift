@@ -32,6 +32,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Rewrite smoke test:  CUE_REWRITE_TEST="text::action"
+        if let spec = ProcessInfo.processInfo.environment["CUE_REWRITE_TEST"] {
+            runRewriteTest(spec: spec)
+            return
+        }
+
+        // Rewrite palette demo.
+        if ProcessInfo.processInfo.environment["CUE_PALETTE_DEMO"] != nil {
+            runPaletteDemo()
+            return
+        }
+
         // A menu-bar (accessory) app has no menu bar, but NSApplication still
         // routes main-menu key equivalents to the key window — without this,
         // Cmd-C/V/X/A don't work in the settings text fields.
@@ -126,6 +138,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let text = manager.recentText() ?? ""
             emit("OCR_TEST recognizedChars=\(text.count)")
             emit("OCR_TEST sample=\"\(text.prefix(160).replacingOccurrences(of: "\n", with: " "))\"")
+            NSApp.terminate(nil)
+        }
+    }
+
+    private var rewriteTestService: RewriteService?
+    private var paletteDemo: RewritePaletteController?
+
+    private func runRewriteTest(spec: String) {
+        func emit(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
+        let parts = spec.components(separatedBy: "::")
+        let text = parts.first ?? spec
+        let action = RewriteAction(rawValue: parts.count > 1 ? parts[1] : "improve") ?? .improve
+        let service = RewriteService(apiKey: { AppSettings.shared.effectiveAPIKey },
+                                     model: { AppSettings.shared.rewriteModel })
+        rewriteTestService = service
+        emit("REWRITE_TEST action=\(action.rawValue) model=\(AppSettings.shared.rewriteModel) in=\"\(text)\"")
+        Task {
+            do {
+                let out = try await service.rewrite(text, action: action)
+                emit("REWRITE_TEST out=\"\(out)\"")
+            } catch {
+                emit("REWRITE_TEST error=\"\(error.localizedDescription)\"")
+            }
+            await MainActor.run { NSApp.terminate(nil) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 40) { NSApp.terminate(nil) }
+    }
+
+    private func runPaletteDemo() {
+        let palette = RewritePaletteController()
+        paletteDemo = palette
+        palette.show(preview: "hey can u send me the report when your free thanks",
+                     near: nil, onPick: { _ in }, onCancel: {})
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            FileHandle.standardError.write(Data("PALETTE_DEMO shown=\(palette.model.state == .actions)\n".utf8))
             NSApp.terminate(nil)
         }
     }

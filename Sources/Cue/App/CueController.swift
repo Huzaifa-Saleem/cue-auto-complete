@@ -30,6 +30,14 @@ final class CueController {
     private let history = SessionHistory()
     private let governor = RequestGovernor()
 
+    // Rewrite / transform feature.
+    private let selectionService = SelectionService()
+    private let rewriteService = RewriteService(
+        apiKey: { AppSettings.shared.effectiveAPIKey },
+        model: { AppSettings.shared.rewriteModel }
+    )
+    private let rewritePalette = RewritePaletteController()
+
     /// A user-facing "paused" reason (bad key / rate limit), surfaced in the menu.
     var pausedReason: String? { governor.pausedReason }
 
@@ -208,7 +216,7 @@ final class CueController {
     /// (so the hotkey can resume from a paused state). When paused, the tap is
     /// effectively a no-op except for the hotkey, since `handleKeyDown` bails on
     /// `!isEnabled` after the hotkey check.
-    private var needsTap: Bool { settings.isEnabled || settings.toggleHotkeyEnabled }
+    private var needsTap: Bool { settings.isEnabled || settings.toggleHotkeyEnabled || settings.rewriteHotkeyEnabled }
 
     private func applyState() {
         if needsTap {
@@ -244,6 +252,13 @@ final class CueController {
         if settings.toggleHotkeyEnabled, event.keyCode == KeyCode.space,
            mods == [.maskControl, .maskAlternate] {
             toggleEnabled()
+            return true
+        }
+
+        // Rewrite hotkey (⌃⌥K) — capture the selection and show the palette.
+        if settings.rewriteHotkeyEnabled, event.keyCode == KeyCode.k,
+           mods == [.maskControl, .maskAlternate] {
+            DispatchQueue.main.async { [weak self] in self?.beginRewrite() }
             return true
         }
 
@@ -331,6 +346,48 @@ final class CueController {
         suggestionVisible = false
         suggestionComplete = false
         currentSuggestion = ""
+    }
+
+    // MARK: - Rewrite / transform
+
+    private func beginRewrite() {
+        let targetApp = NSWorkspace.shared.frontmostApplication
+        guard let selection = selectionService.capture(),
+              !selection.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            Diag.write("rewrite.txt", "no selection — select text first")
+            return
+        }
+        let preview = selection.text.replacingOccurrences(of: "\n", with: " ")
+        rewritePalette.show(
+            preview: String(preview.prefix(160)),
+            near: nil,
+            onPick: { [weak self] action in
+                self?.performRewrite(selection: selection, action: action, targetApp: targetApp)
+            },
+            onCancel: {}
+        )
+    }
+
+    private func performRewrite(selection: SelectionService.Selection, action: RewriteAction,
+                                targetApp: NSRunningApplication?) {
+        rewritePalette.setLoading(action)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await self.rewriteService.rewrite(selection.text, action: action)
+                await MainActor.run {
+                    self.rewritePalette.close()
+                    self.selectionService.replace(selection, with: result, targetApp: targetApp)
+                    Diag.write("rewrite.txt", "ok action=\(action.rawValue) in=\(selection.text.count) out=\(result.count)")
+                }
+            } catch {
+                await MainActor.run {
+                    let message = (error as? CueError)?.errorDescription ?? error.localizedDescription
+                    self.rewritePalette.setError(message)
+                    Diag.write("rewrite.txt", "error=\(message)")
+                }
+            }
+        }
     }
 
     // MARK: - Capture → complete → present

@@ -33,28 +33,31 @@ enum Prompts {
         }
 
         if !context.textAfterCaret.isEmpty {
-            prompt += "\n\nSome text already follows the cursor; do not repeat it."
+            prompt += "\n\nThe cursor position is marked <|cursor|>. Output ONLY the text that "
+                + "fills in at the cursor and reads naturally into what follows; do NOT repeat "
+                + "any text after <|cursor|>."
         }
 
         prompt += "\n\nUsing all of the above, continue what the user is currently typing."
         return prompt
     }
 
-    /// The user/content portion: the text up to the caret. (Continuation beats
-    /// fill-in-the-middle on chat models.)
+    /// The user/content portion. With no suffix it's just the text up to the
+    /// caret; with a suffix, the cursor is marked so the model fills the gap.
     static func user(_ context: CompletionContext) -> String {
-        context.textBeforeCaret
+        guard !context.textAfterCaret.isEmpty else { return context.textBeforeCaret }
+        return context.textBeforeCaret + "<|cursor|>" + context.textAfterCaret
     }
 
     /// Drop a leading newline and strip wrapping quotes the model may add despite
     /// instructions. Leading spaces are preserved (continuations often begin
     /// mid-word, after a space).
-    static func sanitize(_ text: String) -> String {
+    static func sanitize(_ text: String, allowMultiline: Bool = false) -> String {
         var result = text
         if result.hasPrefix("\n") { result.removeFirst() }
-        // Keep only the first line — inline suggestions are single-line, and
-        // models without a `stop` parameter (GPT-5) may return more.
-        if let newline = result.firstIndex(of: "\n") {
+        // Single-line modalities: keep only the first line (also covers models
+        // without a `stop` parameter, e.g. GPT-5). Code/multiline keeps newlines.
+        if !allowMultiline, let newline = result.firstIndex(of: "\n") {
             result = String(result[..<newline])
         }
         if result.count >= 2, result.hasPrefix("\""), result.hasSuffix("\"") {
@@ -76,9 +79,14 @@ enum Prompts {
         let c = Array(completion)
         let maxK = min(b.count, c.count, 60)
         var k = maxK
-        while k >= 6 {
+        while k >= 3 {
             if Array(b.suffix(k)) == Array(c.prefix(k)) {
-                return String(c.dropFirst(k))
+                // Only strip when the overlap ends on a word boundary, so we don't
+                // cut a word in half ("de" + "december" must not become "cember").
+                let after = c.dropFirst(k).first
+                let boundaryOK = after == nil || after!.isWhitespace
+                    || !(b.last!.isLetter && after!.isLetter)
+                if boundaryOK { return String(c.dropFirst(k)) }
             }
             k -= 1
         }

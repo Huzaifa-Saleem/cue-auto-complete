@@ -63,6 +63,8 @@ final class LocalProvider: CompletionProvider {
 
     func stream(_ context: CompletionContext) -> AsyncThrowingStream<Suggestion, Error> {
         let prompt = Prompts.user(context)
+        let profile = AppContextHint.profile(context.appBundleID, role: context.elementRole,
+                                             windowTitle: context.windowTitle)
         return AsyncThrowingStream { continuation in
             let task = Task {
                 #if canImport(FoundationModels)
@@ -71,10 +73,13 @@ final class LocalProvider: CompletionProvider {
                         // A fresh, stateless session per request avoids transcript
                         // growth (and the 4k-token context limit) across edits.
                         let session = LanguageModelSession(instructions: Prompts.system(for: context))
-                        let options = GenerationOptions(temperature: 0.3, maximumResponseTokens: 24)
+                        let options = GenerationOptions(temperature: max(profile.temperature, 0.1),
+                                                        maximumResponseTokens: profile.maxTokens)
                         for try await snapshot in session.streamResponse(to: Prompt(prompt), options: options) {
                             if Task.isCancelled { break }
-                            let text = Prompts.stripEcho(Prompts.sanitize(snapshot.content), given: context.textBeforeCaret)
+                            let text = Prompts.stripEcho(
+                                Prompts.sanitize(snapshot.content, allowMultiline: profile.allowMultiline),
+                                given: context.textBeforeCaret)
                             // On-device model exposes no logprobs → confidence nil.
                             continuation.yield(Suggestion(text: text, confidence: nil))
                         }

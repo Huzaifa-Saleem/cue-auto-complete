@@ -25,7 +25,6 @@ final class OpenAIProvider: CompletionProvider {
 
     private let apiKey: () -> String?
     private let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
-    private let maxTokens: Int
 
     /// Ephemeral (no shared cache/cookies) with bounded timeouts — never hang.
     private let session: URLSession = {
@@ -35,9 +34,8 @@ final class OpenAIProvider: CompletionProvider {
         return URLSession(configuration: config)
     }()
 
-    init(model: String = "gpt-4.1-nano", maxTokens: Int = 24, apiKey: @escaping () -> String?) {
+    init(model: String = "gpt-4.1-nano", apiKey: @escaping () -> String?) {
         self._model = model
-        self.maxTokens = maxTokens
         self.apiKey = apiKey
     }
 
@@ -47,12 +45,14 @@ final class OpenAIProvider: CompletionProvider {
                 do {
                     guard let key = apiKey(), !key.isEmpty else { throw CueError.missingAPIKey }
 
+                    let profile = AppContextHint.profile(context.appBundleID, role: context.elementRole,
+                                                         windowTitle: context.windowTitle)
                     var request = URLRequest(url: endpoint)
                     request.httpMethod = "POST"
                     request.timeoutInterval = 8
                     request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(context))
+                    request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(context, profile: profile))
 
                     let (bytes, response) = try await session.bytes(for: request)
                     guard let http = response as? HTTPURLResponse else { throw CueError.badResponse }
@@ -64,7 +64,8 @@ final class OpenAIProvider: CompletionProvider {
                     }
 
                     func clean(_ acc: String) -> String {
-                        Prompts.stripEcho(Prompts.sanitize(acc), given: context.textBeforeCaret)
+                        Prompts.stripEcho(Prompts.sanitize(acc, allowMultiline: profile.allowMultiline),
+                                          given: context.textBeforeCaret)
                     }
 
                     var accumulated = ""
@@ -109,7 +110,7 @@ final class OpenAIProvider: CompletionProvider {
 
     // MARK: - Request construction
 
-    private func requestBody(_ context: CompletionContext) -> [String: Any] {
+    private func requestBody(_ context: CompletionContext, profile: ContextProfile) -> [String: Any] {
         var body: [String: Any] = [
             "model": model,
             "messages": [
@@ -122,14 +123,13 @@ final class OpenAIProvider: CompletionProvider {
         if model.hasPrefix("gpt-5") {
             // GPT-5 family (reasoning models): use "none" reasoning for lowest
             // latency (rejects "minimal"); they require the default temperature
-            // and do NOT support `stop` (we truncate at the first newline in
-            // `sanitize` instead).
-            body["max_completion_tokens"] = maxTokens
+            // and do NOT support `stop`/`logprobs` (we truncate in `sanitize`).
+            body["max_completion_tokens"] = profile.maxTokens
             body["reasoning_effort"] = "none"
         } else {
-            body["max_tokens"] = maxTokens
-            body["temperature"] = 0.2      // near-greedy → stable, deterministic ghost text
-            body["stop"] = ["\n"]
+            body["max_tokens"] = profile.maxTokens
+            body["temperature"] = profile.temperature
+            if !profile.stop.isEmpty { body["stop"] = profile.stop }
             body["logprobs"] = true        // enables the confidence gate
         }
         return body

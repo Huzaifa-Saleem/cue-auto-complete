@@ -49,6 +49,16 @@ private struct GeneralTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("Voice-to-text") {
+                Toggle("Dictation hotkey (⌃⌥D)", isOn: $settings.voiceEnabled)
+                Picker("Model", selection: $settings.whisperModel) {
+                    ForEach(AppSettings.whisperModels, id: \.self) { Text($0).tag($0) }
+                }
+                .disabled(!settings.voiceEnabled)
+                Text("Press Control-Option-D to start/stop dictation; the transcription is typed into the focused field. Runs a local Whisper model on-device (downloaded once on first use, ~40–150MB) — free, private, offline.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Suggestion engine") {
                 Picker("Engine", selection: $settings.engine) {
                     ForEach(EngineChoice.allCases) { choice in

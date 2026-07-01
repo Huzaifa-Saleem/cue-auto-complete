@@ -6,9 +6,15 @@ let package = Package(
     platforms: [
         .macOS(.v14)
     ],
+    dependencies: [
+        .package(url: "https://github.com/argmaxinc/WhisperKit.git", from: "0.9.0")
+    ],
     targets: [
         .executableTarget(
             name: "Cue",
+            dependencies: [
+                .product(name: "WhisperKit", package: "WhisperKit")
+            ],
             path: "Sources/Cue",
             swiftSettings: [
                 .swiftLanguageMode(.v5)

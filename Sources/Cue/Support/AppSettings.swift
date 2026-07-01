@@ -21,6 +21,10 @@ final class AppSettings: ObservableObject {
     @Published var useScreenContext: Bool { didSet { defaults.set(useScreenContext, forKey: Keys.screenContext) } }
     @Published var rewriteHotkeyEnabled: Bool { didSet { defaults.set(rewriteHotkeyEnabled, forKey: Keys.rewriteHotkey) } }
     @Published var rewriteModel: String { didSet { defaults.set(rewriteModel, forKey: Keys.rewriteModel) } }
+    @Published var voiceEnabled: Bool { didSet { defaults.set(voiceEnabled, forKey: Keys.voiceEnabled) } }
+    @Published var whisperModel: String { didSet { defaults.set(whisperModel, forKey: Keys.whisperModel) } }
+
+    static let whisperModels = ["tiny.en", "base.en", "small.en"]
 
     /// Reflects whether a usable API key exists (env or Keychain). Published so
     /// the UI can show key status without reading the secret.
@@ -62,6 +66,8 @@ final class AppSettings: ObservableObject {
         if defaults.object(forKey: Keys.rewriteHotkey) == nil { defaults.set(true, forKey: Keys.rewriteHotkey) }
         rewriteHotkeyEnabled = defaults.bool(forKey: Keys.rewriteHotkey)
         rewriteModel = defaults.string(forKey: Keys.rewriteModel) ?? "gpt-4.1-mini"
+        voiceEnabled = defaults.bool(forKey: Keys.voiceEnabled) // default false (downloads a model)
+        whisperModel = defaults.string(forKey: Keys.whisperModel) ?? "base.en"
         hasAPIKey = (effectiveAPIKey?.isEmpty == false)
     }
 
@@ -114,5 +120,7 @@ final class AppSettings: ObservableObject {
         static let modelMigratedV3 = "CueModelMigratedV3"
         static let rewriteHotkey = "CueRewriteHotkeyEnabled"
         static let rewriteModel = "CueRewriteModel"
+        static let voiceEnabled = "CueVoiceEnabled"
+        static let whisperModel = "CueWhisperModel"
     }
 }

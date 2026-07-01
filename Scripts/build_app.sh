@@ -88,7 +88,9 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>NSHumanReadableCopyright</key>
     <string>© 2026 Huzaifa Saleem. MIT licensed.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>$APP_NAME inserts accepted suggestions into the app you are typing in.</string>$ICON_KEY
+    <string>$APP_NAME inserts accepted suggestions into the app you are typing in.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>$APP_NAME transcribes your speech to text on-device when you use dictation.</string>$ICON_KEY
 </dict>
 </plist>
 PLIST

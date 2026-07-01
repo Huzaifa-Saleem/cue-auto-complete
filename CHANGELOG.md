@@ -4,6 +4,14 @@ All notable changes to Cue are documented here. Dates are ISO-8601.
 
 ## [Unreleased]
 
+### Voice-to-text / dictation (⌃⌥D)
+
+Press **⌃⌥D** to start dictating, speak, and press it again to stop — the
+transcription is typed into whatever field is focused. Runs a local **Whisper**
+model on-device (via WhisperKit / CoreML), downloaded once on first use — free,
+private, and fully offline. Enable it in Settings → General → Voice-to-text
+(choose tiny/base/small). A small "Listening…" pill shows while recording.
+
 ### Rewrite / transform text (⌃⌥K)
 
 Cue is now a writing assistant, not just autocomplete. Select text in any app,

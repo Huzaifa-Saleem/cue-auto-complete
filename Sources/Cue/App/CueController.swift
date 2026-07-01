@@ -38,6 +38,11 @@ final class CueController {
     )
     private let rewritePalette = RewritePaletteController()
 
+    // Voice-to-text feature.
+    private let voiceService = VoiceService()
+    private let dictationHUD = DictationHUD()
+    private var isDictating = false
+
     /// A user-facing "paused" reason (bad key / rate limit), surfaced in the menu.
     var pausedReason: String? { governor.pausedReason }
 
@@ -113,6 +118,10 @@ final class CueController {
         }
 
         if settings.engine == .local { localProvider.prewarm() }
+        if settings.voiceEnabled {
+            voiceService.modelName = settings.whisperModel
+            voiceService.prepareModel()
+        }
 
         if !permissions.hasAccessibility { permissions.requestAccessibility() }
         if !permissions.hasInputMonitoring { permissions.requestInputMonitoring() }
@@ -183,6 +192,19 @@ final class CueController {
             .dropFirst()
             .sink { [weak self] _ in self?.governor.clear(); self?.menuBar.refresh() }
             .store(in: &cancellables)
+
+        // Enabling voice needs the tap running and starts the model download.
+        settings.$voiceEnabled
+            .dropFirst()
+            .sink { [weak self] on in
+                guard let self else { return }
+                self.applyState()
+                if on {
+                    self.voiceService.modelName = self.settings.whisperModel
+                    self.voiceService.prepareModel()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func applyEngine(_ choice: EngineChoice) {
@@ -216,7 +238,9 @@ final class CueController {
     /// (so the hotkey can resume from a paused state). When paused, the tap is
     /// effectively a no-op except for the hotkey, since `handleKeyDown` bails on
     /// `!isEnabled` after the hotkey check.
-    private var needsTap: Bool { settings.isEnabled || settings.toggleHotkeyEnabled || settings.rewriteHotkeyEnabled }
+    private var needsTap: Bool {
+        settings.isEnabled || settings.toggleHotkeyEnabled || settings.rewriteHotkeyEnabled || settings.voiceEnabled
+    }
 
     private func applyState() {
         if needsTap {
@@ -259,6 +283,13 @@ final class CueController {
         if settings.rewriteHotkeyEnabled, event.keyCode == KeyCode.k,
            mods == [.maskControl, .maskAlternate] {
             DispatchQueue.main.async { [weak self] in self?.beginRewrite() }
+            return true
+        }
+
+        // Dictation hotkey (⌃⌥D) — toggle voice-to-text.
+        if settings.voiceEnabled, event.keyCode == KeyCode.d,
+           mods == [.maskControl, .maskAlternate] {
+            DispatchQueue.main.async { [weak self] in self?.toggleDictation() }
             return true
         }
 
@@ -386,6 +417,49 @@ final class CueController {
                     self.rewritePalette.setError(message)
                     Diag.write("rewrite.txt", "error=\(message)")
                 }
+            }
+        }
+    }
+
+    // MARK: - Voice-to-text
+
+    private func toggleDictation() {
+        if isDictating { finishDictation() } else { startDictation() }
+    }
+
+    private func startDictation() {
+        Task { @MainActor in
+            guard await voiceService.requestPermission() else {
+                Diag.write("voice.txt", "microphone permission denied")
+                return
+            }
+            do {
+                try voiceService.startRecording()
+                isDictating = true
+                dictationHUD.show(.listening)
+            } catch {
+                Diag.write("voice.txt", "record start failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func finishDictation() {
+        guard isDictating else { return }
+        isDictating = false
+        dictationHUD.show(.transcribing)
+        Task { @MainActor in
+            do {
+                let text = try await voiceService.stopAndTranscribe()
+                dictationHUD.hide()
+                if !text.isEmpty {
+                    injector.insert(text)
+                    Diag.write("voice.txt", "ok len=\(text.count)")
+                } else {
+                    Diag.write("voice.txt", "empty transcription")
+                }
+            } catch {
+                dictationHUD.hide()
+                Diag.write("voice.txt", "transcribe failed: \(error.localizedDescription)")
             }
         }
     }

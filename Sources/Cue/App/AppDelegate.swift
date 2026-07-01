@@ -136,7 +136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let useLocal = ProcessInfo.processInfo.environment["CUE_ENGINE"] == "local"
         let provider: CompletionProvider = useLocal
             ? LocalProvider()
-            : OpenAIProvider(apiKey: { AppSettings.shared.effectiveAPIKey })
+            : OpenAIProvider(model: AppSettings.shared.model,
+                             apiKey: { AppSettings.shared.effectiveAPIKey })
         FileHandle.standardError.write(Data(
             "COMPLETE_TEST engine=\(provider.displayName) localAvailable=\(LocalProvider.availability)\n".utf8))
         let engine = CompletionEngine(provider: provider)

@@ -83,18 +83,19 @@ final class OpenAIProvider: CompletionProvider {
                 ["role": "user", "content": Prompts.user(context)]
             ],
             "stream": true,
-            "store": false,
-            "stop": ["\n"]
+            "store": false
         ]
         if model.hasPrefix("gpt-5") {
-            // GPT-5 family: reasoning model params. Use "none" reasoning for
-            // lowest latency (this model rejects "minimal"); these models require
-            // the default temperature.
+            // GPT-5 family (reasoning models): use "none" reasoning for lowest
+            // latency (rejects "minimal"); they require the default temperature
+            // and do NOT support `stop` (we truncate at the first newline in
+            // `sanitize` instead).
             body["max_completion_tokens"] = maxTokens
             body["reasoning_effort"] = "none"
         } else {
             body["max_tokens"] = maxTokens
             body["temperature"] = 0.3
+            body["stop"] = ["\n"]
         }
         return body
     }

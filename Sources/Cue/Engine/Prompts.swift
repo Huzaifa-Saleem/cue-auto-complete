@@ -37,6 +37,11 @@ enum Prompts {
     static func sanitize(_ text: String) -> String {
         var result = text
         if result.hasPrefix("\n") { result.removeFirst() }
+        // Keep only the first line — inline suggestions are single-line, and
+        // models without a `stop` parameter (GPT-5) may return more.
+        if let newline = result.firstIndex(of: "\n") {
+            result = String(result[..<newline])
+        }
         if result.count >= 2, result.hasPrefix("\""), result.hasSuffix("\"") {
             result = String(result.dropFirst().dropLast())
         }

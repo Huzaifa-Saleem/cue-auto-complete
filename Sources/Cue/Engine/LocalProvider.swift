@@ -10,6 +10,10 @@ import FoundationModels
 final class LocalProvider: CompletionProvider {
 
     let displayName = "On-device (Apple)"
+    // Present final-only: on-device generation is fast, and without logprobs the
+    // gate's structural check only runs on the final value — revealing partials
+    // would paint text that the final check may then reject (show-then-hide).
+    var revealPartials: Bool { false }
 
     /// Result of checking whether the on-device model can be used right now.
     enum Availability: Equatable {

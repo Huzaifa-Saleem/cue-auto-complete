@@ -72,7 +72,7 @@ enum SuggestionGate {
         }
 
         // The exact thing the user just dismissed.
-        if let d = dismissedForKey, d == t { return reject("just-dismissed") }
+        if let d = dismissedForKey, d.lowercased() == tl { return reject("just-dismissed") }
 
         if isFinal {
             if let cf = confidence, cf.tokenCount > 0 {

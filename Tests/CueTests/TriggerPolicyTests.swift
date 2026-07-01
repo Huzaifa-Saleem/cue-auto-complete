@@ -36,8 +36,17 @@ final class TriggerPolicyTests: XCTestCase {
             if case .skip = fast(k) {} else { XCTFail("\(k) should skip") }
         }
         if case .skip = fast(.insertWord, chord: true) {} else { XCTFail("chord should skip") }
-        if case .skip = fast(.insertWord, sinceAccept: 0.1) {} else { XCTFail("accept-cooldown should skip") }
-        if case .skip = fast(.insertWord, sinceReq: 0.1) {} else { XCTFail("rate-floor should skip") }
+    }
+
+    func testCooldownAndFloorDeferRatherThanDrop() {
+        // Within the accept-cooldown / rate floor, an insert still schedules a
+        // request, just deferred until after the floor (so the last edit fires).
+        if case .request(let d) = fast(.insertWord, sinceAccept: 0.1) {
+            XCTAssertGreaterThan(d, 0.4)
+        } else { XCTFail("accept-cooldown should defer, not skip") }
+        if case .request(let d) = fast(.insertWord, sinceReq: 0.1) {
+            XCTAssertGreaterThan(d, 0.4)
+        } else { XCTFail("rate-floor should defer, not skip") }
     }
 
     func testBoundaryFasterThanWord() {

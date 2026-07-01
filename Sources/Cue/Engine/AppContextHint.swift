@@ -51,7 +51,10 @@ enum AppContextHint {
         case .chat, .message:
             return ContextProfile(toneClause: tone, maxTokens: 18, temperature: 0.2, stop: ["\n"], allowMultiline: false)
         case .email, .document, .note:
-            return ContextProfile(toneClause: tone, maxTokens: 40, temperature: 0.3, stop: ["\n\n"], allowMultiline: false)
+            // stop at the first newline so the model never emits a second line
+            // that `sanitize` truncates — that would leave the truncated tokens
+            // wrongly counted in the confidence score.
+            return ContextProfile(toneClause: tone, maxTokens: 40, temperature: 0.3, stop: ["\n"], allowMultiline: false)
         case .terminal:
             return ContextProfile(toneClause: tone, maxTokens: 32, temperature: 0.0, stop: ["\n"], allowMultiline: false)
         case .code:

@@ -159,6 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onComplete: { final in
                 emit("COMPLETE_TEST final=\"\(final ?? "<nil>")\"")
                 NSApp.terminate(nil)
+            },
+            onFailure: { error in
+                emit("COMPLETE_TEST error=\"\(error.localizedDescription)\"")
+                NSApp.terminate(nil)
             }
         )
         // Safety timeout.

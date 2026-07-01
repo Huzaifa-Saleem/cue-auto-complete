@@ -51,6 +51,7 @@ final class CueController {
     private var suggestionVisible = false
     private var currentSuggestion = ""
     private var suggestionComplete = false   // true once the stream has finished
+    private var lastDismissed: String?       // the completion the user just rejected
 
     // Convenience accessors for the menu.
     var isEnabled: Bool { settings.isEnabled }
@@ -268,6 +269,7 @@ final class CueController {
                 return false
             }
             if event.keyCode == KeyCode.escape {
+                if suggestionComplete { lastDismissed = currentSuggestion }
                 dismissSuggestion()
                 return true                 // consume Esc
             }
@@ -287,6 +289,7 @@ final class CueController {
                 return false                // let the typed character through
             }
             // Any other key makes the current suggestion stale.
+            if suggestionComplete { lastDismissed = currentSuggestion }
             dismissSuggestion()
         }
 
@@ -313,6 +316,7 @@ final class CueController {
     private func acceptSuggestion() {
         let text = currentSuggestion
         lastAcceptAt = Date()
+        lastDismissed = nil
         dismissSuggestion()
         injector.insert(text)
         // Keep the shadow buffer in sync with the injected text.
@@ -424,7 +428,7 @@ final class CueController {
         // Models that don't return logprobs (gpt-5.x reasoning models, on-device)
         // can't be confidence-scored → the gate uses a stricter structural check.
         let strict = settings.engine == .local || settings.model.hasPrefix("gpt-5")
-        let gate = CompletionEngine.GateContext(strict: strict)
+        let gate = CompletionEngine.GateContext(strict: strict, dismissed: lastDismissed)
 
         let anchor = overlayAnchor(state: state)
         engine.complete(

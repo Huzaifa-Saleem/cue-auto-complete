@@ -34,16 +34,22 @@ struct TriggerPolicy {
 
     func decideFast(_ i: FastInput) -> FastDecision {
         if i.isChord { return .skip("chord") }
-        if i.timeSinceAccept < acceptCooldown { return .skip("accept-cooldown") }
-        if i.timeSinceRequest < minInterval { return .skip("rate-floor") }
         switch i.kind {
         case .delete, .navigate, .submit, .ignore:
             return .skip("\(i.kind)")
-        case .insertBoundary:
-            return .request(debounce: boundaryDebounce)
-        case .insertWord:
-            return .request(debounce: wordDebounce)
+        case .insertBoundary, .insertWord:
+            break
         }
+        let base = (i.kind == .insertBoundary) ? boundaryDebounce : wordDebounce
+        // During the accept-cooldown / rate floor, don't drop the edit — stretch
+        // the debounce so it fires once, right after the floor, at the next pause.
+        if i.timeSinceAccept < acceptCooldown {
+            return .request(debounce: max(base, acceptCooldown - i.timeSinceAccept + 0.02))
+        }
+        if i.timeSinceRequest < minInterval {
+            return .request(debounce: max(base, minInterval - i.timeSinceRequest + 0.02))
+        }
+        return .request(debounce: base)
     }
 
     // MARK: - Phase B (after the read)

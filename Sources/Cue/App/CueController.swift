@@ -76,6 +76,21 @@ final class CueController {
             UserDefaults.standard.set(true, forKey: launchedKey)
             DispatchQueue.main.async { [weak self] in self?.openSettings() }
         }
+
+        let diag = "startup ax=\(permissions.hasAccessibility) im=\(permissions.hasInputMonitoring) "
+            + "tap=\(monitor.isRunning) engine=\(settings.engine.rawValue) key=\(settings.hasAPIKey)"
+        Log.general.notice("\(diag, privacy: .public)")
+        Self.writeDiagnostic(diag)
+    }
+
+    /// Write a one-line status to a known file so it can be inspected without the
+    /// system log (useful for support/debugging).
+    private static func writeDiagnostic(_ line: String) {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("diagnostic.txt")
+        try? (line + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
     // MARK: - Settings observation

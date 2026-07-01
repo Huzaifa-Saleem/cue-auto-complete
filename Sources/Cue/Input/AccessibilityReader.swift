@@ -60,6 +60,17 @@ final class AccessibilityReader {
         )
     }
 
+    /// Title of the frontmost app's focused window (e.g. "#general",
+    /// "main.py — myproject"), for prompt context.
+    func focusedWindowTitle() -> String? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        guard let winRef = copyAttribute(axApp, kAXFocusedWindowAttribute),
+              CFGetTypeID(winRef) == AXUIElementGetTypeID() else { return nil }
+        let title = string(winRef as! AXUIElement, kAXTitleAttribute)
+        return (title?.isEmpty == false) ? title : nil
+    }
+
     /// Screen frame of the frontmost app's focused window, used as a coarse
     /// anchor when a focused text element/caret isn't available.
     func focusedWindowFrame() -> CGRect? {

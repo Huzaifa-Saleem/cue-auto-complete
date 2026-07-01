@@ -63,3 +63,16 @@ final class AppContextHintTests: XCTestCase {
         XCTAssertEqual(AppContextHint.describe(nil, role: ""), "text")
     }
 }
+
+final class StripEchoTests: XCTestCase {
+    func testStripsEchoedPrefix() {
+        XCTAssertEqual(Prompts.stripEcho("Once it's live, I'll watch", given: "Once it's live "), ", I'll watch")
+    }
+    func testNoOverlapUnchanged() {
+        XCTAssertEqual(Prompts.stripEcho(" world", given: "Hello"), " world")
+    }
+    func testShortOverlapNotStripped() {
+        // "is " overlap is < 6 chars → leave it
+        XCTAssertEqual(Prompts.stripEcho("is a test", given: "This "), "is a test")
+    }
+}

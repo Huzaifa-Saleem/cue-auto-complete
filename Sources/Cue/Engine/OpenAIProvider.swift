@@ -62,7 +62,7 @@ final class OpenAIProvider: CompletionProvider {
                               let delta = chunk.choices.first?.delta.content, !delta.isEmpty
                         else { continue }
                         accumulated += delta
-                        continuation.yield(Prompts.sanitize(accumulated))
+                        continuation.yield(Prompts.stripEcho(Prompts.sanitize(accumulated), given: context.textBeforeCaret))
                     }
                     continuation.finish()
                 } catch {

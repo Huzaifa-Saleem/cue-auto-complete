@@ -74,7 +74,7 @@ final class LocalProvider: CompletionProvider {
                         let options = GenerationOptions(temperature: 0.3, maximumResponseTokens: 24)
                         for try await snapshot in session.streamResponse(to: Prompt(prompt), options: options) {
                             if Task.isCancelled { break }
-                            continuation.yield(Prompts.sanitize(snapshot.content))
+                            continuation.yield(Prompts.stripEcho(Prompts.sanitize(snapshot.content), given: context.textBeforeCaret))
                         }
                         continuation.finish()
                     } catch {

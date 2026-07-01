@@ -27,6 +27,7 @@ final class CueController {
     private let openAIProvider: OpenAIProvider
     private let localProvider = LocalProvider()
     private let shadow = ShadowBuffer()
+    private let history = SessionHistory()
 
     private var menuBar: MenuBarController!
     private var settingsWindow: SettingsWindowController?
@@ -233,6 +234,10 @@ final class CueController {
         // Mirror the keystroke into the shadow buffer (used when the app doesn't
         // expose editable text to Accessibility).
         shadow.apply(keyCode: event.keyCode, characters: event.characters, flags: event.flags)
+        // Return commits the current thought to history.
+        if event.keyCode == KeyCode.returnKey || event.keyCode == 76 {
+            history.flush()
+        }
 
         if suggestionVisible {
             if event.keyCode == KeyCode.tab && mods.isEmpty {
@@ -350,7 +355,13 @@ final class CueController {
 
         Self.writeCapture("app=\(app ?? "?") source=\(source) len=\(context.textBeforeCaret.count) result=REQUESTING")
 
-        // Optional, opt-in screen context (non-blocking; uses cached OCR text).
+        // Build the context envelope: where the user is, what they've recently
+        // written, and what's on screen — so the model suggests an accurate next
+        // step, not a generic continuation.
+        history.update(app: app, textBeforeCaret: context.textBeforeCaret)
+        context.appName = NSWorkspace.shared.frontmostApplication?.localizedName
+        context.windowTitle = reader.focusedWindowTitle()
+        context.recentHistory = history.recent()
         if settings.useScreenContext {
             context.screenContext = screenContext.recentText()
         }

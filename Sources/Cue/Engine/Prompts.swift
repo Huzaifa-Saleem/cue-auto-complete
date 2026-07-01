@@ -10,18 +10,33 @@ enum Prompts {
     text already ends a complete thought, return an empty string.
     """
 
-    /// App- and context-aware system prompt: tells the model what kind of text
-    /// the user is writing and whether text already follows the cursor.
+    /// App- and context-aware system prompt. Assembles a rich context envelope —
+    /// where the user is, what they've recently written, and what's on screen —
+    /// so the model suggests an accurate next step rather than a generic
+    /// continuation.
     static func system(for context: CompletionContext) -> String {
         var prompt = base
         prompt += " The user is writing \(AppContextHint.describe(context.appBundleID, role: context.elementRole))."
-        if !context.textAfterCaret.isEmpty {
-            prompt += " Some text already follows the cursor; do not repeat it."
+
+        var where_ = ""
+        if let app = context.appName, !app.isEmpty { where_ += " in \(app)" }
+        if let title = context.windowTitle, !title.isEmpty { where_ += " — \(title)" }
+        if !where_.isEmpty { prompt += "\n\nContext: the user is\(where_)." }
+
+        if !context.recentHistory.isEmpty {
+            let lines = context.recentHistory.map { "- \($0)" }.joined(separator: "\n")
+            prompt += "\n\nRecently the user wrote (most recent last), for continuity of intent:\n\(lines)"
         }
+
         if let screen = context.screenContext, !screen.isEmpty {
-            prompt += "\n\nFor reference, here is text currently visible on screen "
-                + "(use it for context only, do not quote it):\n\"\"\"\n\(screen)\n\"\"\""
+            prompt += "\n\nText currently visible on screen (for reference only, do not quote it):\n\"\"\"\n\(screen)\n\"\"\""
         }
+
+        if !context.textAfterCaret.isEmpty {
+            prompt += "\n\nSome text already follows the cursor; do not repeat it."
+        }
+
+        prompt += "\n\nUsing all of the above, continue what the user is currently typing."
         return prompt
     }
 
@@ -46,5 +61,27 @@ enum Prompts {
             result = String(result.dropFirst().dropLast())
         }
         return result
+    }
+
+    /// Remove an echoed prefix: if the completion restates the tail of what the
+    /// user already typed, strip that overlap so the ghost text is only the new
+    /// part. Conservative — requires a 6+ character overlap.
+    static func stripEcho(_ completion: String, given before: String) -> String {
+        // Ignore trailing whitespace on the typed text so "live " still matches an
+        // echoed "live,".
+        var trimmed = before
+        while let last = trimmed.last, last.isWhitespace { trimmed.removeLast() }
+        guard !trimmed.isEmpty, !completion.isEmpty else { return completion }
+        let b = Array(trimmed)
+        let c = Array(completion)
+        let maxK = min(b.count, c.count, 60)
+        var k = maxK
+        while k >= 6 {
+            if Array(b.suffix(k)) == Array(c.prefix(k)) {
+                return String(c.dropFirst(k))
+            }
+            k -= 1
+        }
+        return completion
     }
 }

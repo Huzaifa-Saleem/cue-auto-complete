@@ -18,10 +18,18 @@ struct CompletionContext: Equatable {
     /// Optional OCR'd text from the screen, when the screen-context feature is on.
     var screenContext: String?
 
+    /// Human-readable app name (e.g. "Slack") for the prompt.
+    var appName: String?
+    /// Focused window title (e.g. "#general", "main.py — myproject").
+    var windowTitle: String?
+    /// Recent distinct things the user wrote, oldest first.
+    var recentHistory: [String] = []
+
     /// A stable key for caching, independent of caret geometry.
     var cacheKey: String {
         let screen = screenContext.map { String($0.hashValue) } ?? "-"
-        return "\(appBundleID ?? "?")|\(elementRole)|\(screen)|\(textBeforeCaret)\u{1F}\(textAfterCaret)"
+        let history = String(recentHistory.joined(separator: "\u{1E}").hashValue)
+        return "\(appBundleID ?? "?")|\(elementRole)|\(windowTitle ?? "-")|\(screen)|\(history)|\(textBeforeCaret)\u{1F}\(textAfterCaret)"
     }
 
     /// True when there's nothing meaningful to complete from.

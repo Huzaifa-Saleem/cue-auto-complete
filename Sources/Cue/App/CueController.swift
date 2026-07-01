@@ -93,6 +93,16 @@ final class CueController {
         try? (line + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
+    /// Overwrite a file with the most recent capture outcome, for diagnosing
+    /// per-app coverage.
+    private static func writeCapture(_ line: String) {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Cue", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("capture.txt")
+        try? (line + "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
     // MARK: - Settings observation
 
     private func observeSettings() {
@@ -262,19 +272,26 @@ final class CueController {
     private func captureAndComplete() {
         guard settings.isEnabled else { return }
         guard let state = reader.readFocusedText() else {
+            let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+            Self.writeCapture("app=\(app) result=NO_EDITABLE_AX_TEXT")
             dismissSuggestion()
             return
         }
         // Respect per-app exclusions (e.g. password managers).
         if settings.isExcluded(state.bundleID) {
+            Self.writeCapture("app=\(state.bundleID ?? "?") result=excluded")
             dismissSuggestion()
             return
         }
         var context = CompletionContext(state: state)
+        let caretStr = context.caretScreenRect != nil ? "yes" : "no(mouse-fallback)"
         guard !context.isEmpty, !context.caretSplitsWord else {
+            let reason = context.isEmpty ? "empty" : "mid-word"
+            Self.writeCapture("app=\(state.bundleID ?? "?") role=\(state.role) caret=\(caretStr) result=\(reason)")
             dismissSuggestion()
             return
         }
+        Self.writeCapture("app=\(state.bundleID ?? "?") role=\(state.role) len=\(context.textBeforeCaret.count) caret=\(caretStr) result=REQUESTING")
 
         // Optional, opt-in screen context (non-blocking; uses cached OCR text).
         if settings.useScreenContext {

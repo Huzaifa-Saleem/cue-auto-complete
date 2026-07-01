@@ -97,11 +97,23 @@ PLIST
 printf 'APPL????' > "$CONTENTS/PkgInfo"
 
 # --- Sign -------------------------------------------------------------------
-# Ad-hoc signature. Note: re-signing changes the code identity, so macOS may ask
-# for Accessibility / Input Monitoring permission again after each rebuild.
-echo "▶ Signing (ad-hoc)…"
-codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1 || \
+# Prefer a STABLE signing identity so the code identity (and thus the granted
+# Accessibility / Input Monitoring permissions) persist across rebuilds. Order:
+#   1) $CUE_SIGN_IDENTITY if set
+#   2) an "Apple Development" identity from the keychain
+#   3) ad-hoc (identity changes every build → permissions reset each rebuild)
+SIGN_ID="${CUE_SIGN_IDENTITY:-}"
+if [[ -z "$SIGN_ID" ]]; then
+  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null \
+    | grep "Apple Development" | head -1 | sed -E 's/.*"(.*)"$/\1/')"
+fi
+if [[ -n "$SIGN_ID" ]]; then
+  echo "▶ Signing with: $SIGN_ID"
+  codesign --force --sign "$SIGN_ID" "$APP"
+else
+  echo "▶ Signing (ad-hoc — permissions will reset each rebuild)…"
   codesign --force --sign - "$APP"
+fi
 
 echo "✓ Built $APP"
 

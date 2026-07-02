@@ -4,86 +4,92 @@
 
 **Your writing assistant, everywhere on your Mac.**
 
-Cue is a native macOS menu-bar app that suggests what you're about to type — in any
-app. Terminal, Slack, VS Code, your browser, Mail, Notes — if there's a text field,
-Cue completes it. Like GitHub Copilot, but for everything you write.
-
-Press <kbd>Tab</kbd> to accept. That's it.
+Cue helps you write in *any* app — Mail, Slack, Notes, your browser, your editor,
+the terminal. It autocompletes as you type, rewrites text on a shortcut, and
+turns your voice into text. Like Copilot, but for everything you write.
 
 </div>
 
 ---
 
-> **Status: working v0.1.** The full pipeline is in place — capture → suggest →
-> Tab-to-accept — with both a cloud (OpenAI) and an on-device (Apple
-> Intelligence) engine, a native settings window, and an app icon. Add a key (or
-> enable Apple Intelligence), grant Accessibility, and it runs. See
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design,
-> [docs/ROADMAP.md](docs/ROADMAP.md) for status, and
-> [docs/TESTING.md](docs/TESTING.md) to try it.
->
-> **What works today:** system-wide capture via Accessibility + a keystroke tap;
-> streaming completions (OpenAI `gpt-4.1-nano` or the on-device model); a
-> caret-anchored ghost-text overlay; Tab to accept / Esc to dismiss; app-aware
-> prompting; per-app exclusions; secure-field and mid-word guards; a tabbed
-> Settings window with Keychain-backed key storage.
+## What it does
 
-## Why Cue
+| Shortcut | Feature | What happens |
+|---|---|---|
+| *(just type)* | **Autocomplete** | Dimmed ghost text suggests what comes next. Press **Tab** to accept, keep typing to accept word-by-word, or **Esc** to dismiss. |
+| **⌃⌥Space** | **Command palette** | A Spotlight-style launcher: insert the current suggestion, rewrite your selection, dictate, pause Cue, or type **“Ask AI”** anything and insert the result at your cursor. |
+| **⌃⌥K** | **Rewrite** | Select text → pick an action (Professional, Casual, Fix Grammar, Concise, Expand, Summarize, Friendlier, Confident) → it replaces your selection in place. |
+| **⌃⌥D** | **Dictate** | Press to start, speak, press again to stop. Your speech is transcribed on-device and typed into the focused field. |
 
-- **Everywhere.** Works system-wide via the macOS Accessibility API — not a browser
-  extension, not a single-app plugin. One install, every text field.
-- **Fast.** Native Swift, aggressive debouncing, response caching, and an optional
-  fully-local model mean suggestions appear in tens of milliseconds.
-- **Context-aware.** Cue reads the surrounding text (and, optionally, recent screen
-  context) so completions match what you're actually writing.
-- **Your choice of brain.** Use OpenAI for top quality, or run a small local model
-  on-device for zero-latency, zero-cost, fully-private completions.
-- **Native & unobtrusive.** A menu-bar app with a clean overlay. No dock clutter,
-  no Electron, no telemetry.
+Everything works in every app: Cue reads the text field via the macOS
+Accessibility API, and falls back to copy/paste where an app doesn’t expose it.
 
-## How it works (the short version)
+## Two engines
 
-```
-   You type  ──▶  Cue reads the focused text field (Accessibility API)
-                        │
-                        ▼
-              Debounce + cache + build context
-                        │
-                        ▼
-        Completion engine  ──▶  OpenAI  ·  or  ·  on-device model
-                        │
-                        ▼
-        Ghost-text overlay at your caret  ──▶  Tab to accept
-```
+- **OpenAI** (default) — highest quality. Uses `gpt-4.1-nano` for autocomplete and
+  `gpt-4.1-mini` for rewrites. Add your API key in Settings (stored in your
+  Keychain) or set `OPENAI_API_KEY`.
+- **On-device (Apple Intelligence)** — private, offline, no key. Enable it in the
+  menu (requires Apple Intelligence on Apple Silicon).
 
-The deep dive lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Dictation always runs a **local Whisper model** on-device — free, private, and
+offline (downloaded once on first use).
 
 ## Requirements
 
-- macOS 14 Sonoma or later (built and tested on macOS 26)
-- Apple Silicon recommended (required for the on-device model)
-- An OpenAI API key (optional, if you use the cloud engine)
+- macOS 14 (Sonoma) or later — built and tested on macOS 26
+- Apple Silicon recommended
+- An OpenAI API key (optional; not needed for the on-device engine or dictation)
 
-## Build & run
+## Install & run
 
 ```bash
-# Build a signed .app bundle and launch it
-./Scripts/build_app.sh --run
+./Scripts/build_app.sh --run     # build a signed .app and launch it
 ```
 
-On first launch, Cue will ask for **Accessibility** and **Input Monitoring**
-permission in System Settings → Privacy & Security. These let it read the text
-you're editing and watch for the keystrokes that trigger suggestions. Cue does not
-log, store, or transmit your keystrokes anywhere except — when you opt into the
-cloud engine — the text needed to generate a single completion.
+On first launch, grant **Accessibility** (System Settings → Privacy & Security →
+Accessibility → enable Cue) so Cue can read the field you’re typing in and insert
+suggestions. For dictation, macOS will also ask for **Microphone** access.
+
+Then open **Settings** from the menu-bar icon to add your API key and turn on the
+features you want.
+
+## Setting up each feature
+
+- **Autocomplete** — on by default once Accessibility is granted. Just type.
+- **Rewrite (⌃⌥K)** — on by default. Select text anywhere and press it.
+- **Command palette (⌃⌥Space)** — on by default.
+- **Dictation (⌃⌥D)** — turn on in **Settings → General → Voice-to-text**. The first
+  time you dictate, Cue downloads a small Whisper model (~40–150 MB); a
+  “Preparing voice model…” pill shows while it does.
 
 ## Privacy
 
-- Keystrokes are processed in-memory only and never written to disk.
-- With the **local** engine, nothing leaves your Mac.
-- With the **OpenAI** engine, only the immediate context needed for a completion is
-  sent, and only after you pause typing. You can exclude apps (e.g. password
-  managers) and Cue always ignores secure text fields.
+- Keystrokes are processed in memory and never written to disk.
+- With the **on-device** engine and dictation, nothing leaves your Mac.
+- With the **OpenAI** engine, only the text needed for one suggestion is sent, and
+  only after you pause typing.
+- **Secure fields** (passwords) are never read, and you can exclude specific apps
+  in **Settings → Privacy**.
+
+## How it stays fast and quiet
+
+Cue only asks the model at natural moments (after a word or a pause, never on
+every keystroke or on deletions/navigation), caches results, and cancels
+superseded requests. A confidence check suppresses low-quality suggestions, and a
+rate limiter bounds cost and surfaces errors (bad key, rate limit) in the menu.
+
+## Building from source
+
+```bash
+swift build -c release     # compile
+swift test                 # run the test suite
+./Scripts/build_app.sh     # assemble dist/Cue.app
+swift Scripts/make_icon.swift   # regenerate the app icon
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and
+[CHANGELOG.md](CHANGELOG.md) for the history.
 
 ## License
 

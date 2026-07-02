@@ -2,7 +2,12 @@ import AppKit
 import SwiftUI
 
 final class DictationHUDModel: ObservableObject {
-    enum State { case listening, transcribing }
+    enum State: Equatable {
+        case listening
+        case preparing
+        case transcribing
+        case error(String)
+    }
     @Published var state: State = .listening
 }
 
@@ -13,13 +18,17 @@ struct DictationHUDView: View {
         HStack(spacing: 9) {
             switch model.state {
             case .listening:
-                Image(systemName: "mic.fill")
-                    .foregroundStyle(.red)
-                    .symbolEffect(.pulse, options: .repeating)
+                Image(systemName: "mic.fill").foregroundStyle(.red).symbolEffect(.pulse, options: .repeating)
                 Text("Listening… ⌃⌥D to stop")
+            case .preparing:
+                ProgressView().controlSize(.small)
+                Text("Preparing voice model… (one-time download)")
             case .transcribing:
                 ProgressView().controlSize(.small)
                 Text("Transcribing…")
+            case .error(let message):
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(message)
             }
         }
         .font(.callout)
@@ -27,7 +36,7 @@ struct DictationHUDView: View {
         .padding(.vertical, 10)
         .background(.regularMaterial)
         .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.08)))
+        .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
         .fixedSize()
     }
 }
@@ -47,7 +56,8 @@ final class DictationHUD {
             panel.contentView = view
             hosting = view
         }
-        let size = hosting?.fittingSize ?? NSSize(width: 220, height: 44)
+        hosting?.layoutSubtreeIfNeeded()
+        let size = hosting?.fittingSize ?? NSSize(width: 240, height: 44)
         panel.setContentSize(size)
         position(size: size)
         panel.orderFrontRegardless()
@@ -58,7 +68,8 @@ final class DictationHUD {
     }
 
     private func position(size: NSSize) {
-        let screen = NSScreen.main?.visibleFrame ?? .zero
+        let mouse = NSEvent.mouseLocation
+        let screen = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame ?? .zero
         let origin = NSPoint(x: screen.midX - size.width / 2, y: screen.minY + 90)
         panel.setFrameOrigin(origin)
     }

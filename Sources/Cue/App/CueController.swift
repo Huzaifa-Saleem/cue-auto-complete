@@ -551,22 +551,30 @@ final class CueController {
     private func finishDictation() {
         guard isDictating else { return }
         isDictating = false
-        dictationHUD.show(.transcribing)
+        // First use downloads the model — say so instead of a silent "Transcribing".
+        dictationHUD.show(voiceService.isModelReady ? .transcribing : .preparing)
         Task { @MainActor in
             do {
                 let text = try await voiceService.stopAndTranscribe()
-                dictationHUD.hide()
                 if !text.isEmpty {
+                    dictationHUD.hide()
                     injector.insert(text)
                     Diag.write("voice.txt", "ok len=\(text.count)")
                 } else {
+                    dictationHUD.show(.error("Didn’t catch that — try again"))
                     Diag.write("voice.txt", "empty transcription")
+                    hideHUDLater()
                 }
             } catch {
-                dictationHUD.hide()
+                dictationHUD.show(.error("Dictation failed — check your connection"))
                 Diag.write("voice.txt", "transcribe failed: \(error.localizedDescription)")
+                hideHUDLater()
             }
         }
+    }
+
+    private func hideHUDLater() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.dictationHUD.hide() }
     }
 
     // MARK: - Capture → complete → present

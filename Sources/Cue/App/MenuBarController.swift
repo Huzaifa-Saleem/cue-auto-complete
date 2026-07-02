@@ -80,6 +80,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(item("About \(AppInfo.name)", #selector(showAbout)))
         menu.addItem(.separator())
+        if let account = AuthService.shared.account {
+            let acct = NSMenuItem(title: "Signed in as \(account.displayName)", action: nil, keyEquivalent: "")
+            acct.isEnabled = false
+            menu.addItem(acct)
+        }
         menu.addItem(item("Quit \(AppInfo.name)", #selector(quit), key: "q"))
     }
 

@@ -37,6 +37,7 @@ struct RewritePaletteView: View {
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hairline))
+        .tint(Theme.accent.solid)
         // Esc cancels.
         .background(
             Button("", action: model.onCancel).keyboardShortcut(.cancelAction).hidden()

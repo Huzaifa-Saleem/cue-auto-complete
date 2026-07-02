@@ -86,6 +86,7 @@ struct WelcomeFlowView: View {
         }
         .frame(width: 760, height: 540)
         .background(Color(nsColor: .windowBackgroundColor))
+        .tint(settings.accentPreset.solid)
     }
 
     // MARK: - Hero (left panel)

@@ -3,11 +3,15 @@ import WhisperKit
 
 /// Local, private speech-to-text. Records the microphone and transcribes with an
 /// on-device Whisper model (WhisperKit / CoreML). The model is downloaded once on
-/// first use and cached; nothing is sent to any server.
-final class VoiceService {
+/// first use (with progress) and cached; nothing is sent to any server.
+final class VoiceService: ObservableObject {
+    static let shared = VoiceService()
 
     let recorder = AudioRecorder()
     var modelName = "base.en"
+
+    /// nil when idle/ready; 0…1 while the model downloads.
+    @Published var downloadProgress: Double?
 
     private var whisper: WhisperKit?
     private var loadTask: Task<WhisperKit, Error>?
@@ -20,13 +24,18 @@ final class VoiceService {
 
     // MARK: - Model
 
-    /// Kick off (idempotently) downloading + loading the model in the background,
-    /// so the first dictation is fast.
+    /// Idempotently download (with progress) + load the model in the background.
     func prepareModel() {
         guard loadTask == nil, whisper == nil else { return }
         let name = modelName
-        loadTask = Task.detached(priority: .utility) {
-            try await WhisperKit(model: name, verbose: false, logLevel: .error)
+        loadTask = Task { [weak self] in
+            await MainActor.run { self?.downloadProgress = 0 }
+            let folder = try await WhisperKit.download(variant: name, progressCallback: { progress in
+                Task { @MainActor in self?.downloadProgress = progress.fractionCompleted }
+            })
+            let whisper = try await WhisperKit(modelFolder: folder.path, verbose: false, logLevel: .error)
+            await MainActor.run { self?.downloadProgress = nil }
+            return whisper
         }
     }
 
@@ -38,7 +47,8 @@ final class VoiceService {
             whisper = loaded
             return loaded
         } catch {
-            loadTask = nil          // allow a retry on the next attempt
+            loadTask = nil
+            await MainActor.run { downloadProgress = nil }
             throw error
         }
     }
@@ -65,14 +75,12 @@ final class VoiceService {
         recorder.cancel()
     }
 
-    /// Strip Whisper's special tokens/markers and surrounding whitespace.
+    /// Strip Whisper's special tokens/markers and collapse whitespace.
     static func clean(_ text: String) -> String {
         var t = text
-        // Remove Whisper markers like [BLANK_AUDIO], (silence), <|...|>.
         for pattern in ["\\[[^\\]]*\\]", "\\([^\\)]*\\)", "<\\|[^>]*\\|>"] {
             t = t.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
         }
-        // Collapse the whitespace those removals may leave behind.
         t = t.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }

@@ -66,6 +66,23 @@ private struct AppearanceTab: View {
     }
 }
 
+/// Shows Whisper model download progress / ready state.
+private struct VoiceDownloadRow: View {
+    @ObservedObject private var voice = VoiceService.shared
+    var body: some View {
+        if let progress = voice.downloadProgress {
+            HStack(spacing: 10) {
+                ProgressView(value: progress).frame(width: 140)
+                Text("Downloading model… \(Int(progress * 100))%")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        } else if voice.isModelReady {
+            Label("Model ready", systemImage: "checkmark.circle.fill")
+                .font(.caption).foregroundStyle(.green)
+        }
+    }
+}
+
 // MARK: - Guide
 
 private struct GuideTab: View {
@@ -191,6 +208,7 @@ private struct GeneralTab: View {
                     ForEach(AppSettings.whisperModels, id: \.self) { Text($0).tag($0) }
                 }
                 .disabled(!settings.voiceEnabled)
+                VoiceDownloadRow()
                 Text("Press Control-Option-D to start/stop dictation; the transcription is typed into the focused field. Runs a local Whisper model on-device (downloaded once on first use, ~40–150MB) — free, private, offline.")
                     .font(.caption).foregroundStyle(.secondary)
             }

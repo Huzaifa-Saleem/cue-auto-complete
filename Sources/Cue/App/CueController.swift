@@ -40,7 +40,7 @@ final class CueController {
     private let commandPalette = CommandPaletteController()
 
     // Voice-to-text feature.
-    private let voiceService = VoiceService()
+    private let voiceService = VoiceService.shared
     private let dictationHUD = DictationHUD()
     private var isDictating = false
 

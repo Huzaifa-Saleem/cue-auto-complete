@@ -50,6 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Welcome flow demo.
+        if ProcessInfo.processInfo.environment["CUE_WELCOME_DEMO"] != nil {
+            runWelcomeDemo()
+            return
+        }
+
         // A menu-bar (accessory) app has no menu bar, but NSApplication still
         // routes main-menu key equivalents to the key window — without this,
         // Cmd-C/V/X/A don't work in the settings text fields.
@@ -180,6 +186,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
             FileHandle.standardError.write(Data("PALETTE_DEMO shown=\(palette.model.state == .actions)\n".utf8))
             NSApp.terminate(nil)
+        }
+    }
+
+    private var welcomeDemo: WelcomeWindowController?
+
+    private func runWelcomeDemo() {
+        let controller = WelcomeWindowController(permissions: PermissionsManager())
+        welcomeDemo = controller
+        controller.show()
+        let seconds = ProcessInfo.processInfo.environment["CUE_WELCOME_HOLD"].flatMap(Double.init) ?? 0.8
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            let win = NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
+            FileHandle.standardError.write(Data("WELCOME_DEMO window=\(win?.windowNumber ?? -1) size=\(win.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "?")\n".utf8))
+            if ProcessInfo.processInfo.environment["CUE_WELCOME_HOLD"] == nil { NSApp.terminate(nil) }
         }
     }
 

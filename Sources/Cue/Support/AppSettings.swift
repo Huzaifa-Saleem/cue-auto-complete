@@ -23,6 +23,8 @@ final class AppSettings: ObservableObject {
     @Published var rewriteModel: String { didSet { defaults.set(rewriteModel, forKey: Keys.rewriteModel) } }
     @Published var voiceEnabled: Bool { didSet { defaults.set(voiceEnabled, forKey: Keys.voiceEnabled) } }
     @Published var whisperModel: String { didSet { defaults.set(whisperModel, forKey: Keys.whisperModel) } }
+    @Published var accentPreset: AccentPreset { didSet { defaults.set(accentPreset.rawValue, forKey: Keys.accent) } }
+    @Published var hasCompletedOnboarding: Bool { didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.onboarded) } }
 
     static let whisperModels = ["tiny.en", "base.en", "small.en"]
 
@@ -68,6 +70,8 @@ final class AppSettings: ObservableObject {
         rewriteModel = defaults.string(forKey: Keys.rewriteModel) ?? "gpt-4.1-mini"
         voiceEnabled = defaults.bool(forKey: Keys.voiceEnabled) // default false (downloads a model)
         whisperModel = defaults.string(forKey: Keys.whisperModel) ?? "base.en"
+        accentPreset = defaults.string(forKey: Keys.accent).flatMap(AccentPreset.init) ?? .blue
+        hasCompletedOnboarding = defaults.bool(forKey: Keys.onboarded)
         hasAPIKey = (effectiveAPIKey?.isEmpty == false)
     }
 
@@ -122,5 +126,7 @@ final class AppSettings: ObservableObject {
         static let rewriteModel = "CueRewriteModel"
         static let voiceEnabled = "CueVoiceEnabled"
         static let whisperModel = "CueWhisperModel"
+        static let accent = "CueAccentPreset"
+        static let onboarded = "CueHasCompletedOnboarding"
     }
 }

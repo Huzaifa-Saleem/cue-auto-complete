@@ -49,6 +49,7 @@ final class CueController {
 
     private var menuBar: MenuBarController!
     private var settingsWindow: SettingsWindowController?
+    private var welcomeWindow: WelcomeWindowController?
     private var permissionTimer: Timer?
     private var mouseMonitor: Any?
     // Where/what-app the user last clicked — used to anchor the overlay in apps
@@ -130,12 +131,9 @@ final class CueController {
             ScreenContextManager.requestPermission()
         }
 
-        // First-run onboarding: open Settings so the user can grant permissions
-        // and add an API key.
-        let launchedKey = "CueHasLaunchedBefore"
-        if !UserDefaults.standard.bool(forKey: launchedKey) {
-            UserDefaults.standard.set(true, forKey: launchedKey)
-            DispatchQueue.main.async { [weak self] in self?.openSettings() }
+        // First run (or not yet signed in / onboarded): show the welcome flow.
+        if !AuthService.shared.isAuthenticated || !settings.hasCompletedOnboarding {
+            DispatchQueue.main.async { [weak self] in self?.showWelcome() }
         }
 
         let diag = "startup ax=\(permissions.hasAccessibility) im=\(permissions.hasInputMonitoring) "
@@ -231,6 +229,14 @@ final class CueController {
             settingsWindow = SettingsWindowController(controller: self)
         }
         settingsWindow?.show()
+    }
+
+    func showWelcome() {
+        if welcomeWindow == nil {
+            welcomeWindow = WelcomeWindowController(permissions: permissions)
+            welcomeWindow?.onFinish = { [weak self] in self?.menuBar.refresh() }
+        }
+        welcomeWindow?.show()
     }
 
     // MARK: - Capture lifecycle

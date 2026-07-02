@@ -1,0 +1,50 @@
+name: Release
+
+# Push a tag like v0.1.0 to build the app and publish a downloadable Release.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:      # allow manual runs from the Actions tab
+
+permissions:
+  contents: write         # needed to create the Release with GITHUB_TOKEN
+
+jobs:
+  build-and-release:
+    runs-on: macos-15     # Apple Silicon runner
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Build .app bundle
+        env:
+          CUE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dev' }}
+          CUE_BUILD: ${{ github.run_number }}
+        run: ./Scripts/build_app.sh
+
+      - name: Zip the app
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent "Cue.app" "Cue-macOS-AppleSilicon.zip"
+          shasum -a 256 "Cue-macOS-AppleSilicon.zip" | tee "Cue-macOS-AppleSilicon.zip.sha256"
+
+      - name: Publish Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/Cue-macOS-AppleSilicon.zip" \
+            "dist/Cue-macOS-AppleSilicon.zip.sha256" \
+            --title "Cue ${GITHUB_REF_NAME}" \
+            --notes-file ".github/RELEASE_NOTES.md"
+
+      - name: Upload build artifact (for manual/dispatch runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cue-macOS-AppleSilicon
+          path: dist/Cue-macOS-AppleSilicon.zip

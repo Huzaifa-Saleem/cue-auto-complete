@@ -8,6 +8,10 @@ Cue helps you write in *any* app — Mail, Slack, Notes, your browser, your edit
 the terminal. It autocompletes as you type, rewrites text on a shortcut, and
 turns your voice into text. Like Copilot, but for everything you write.
 
+### [⬇︎ Download the latest release](https://github.com/Huzaifa-Saleem/cue-auto-complete/releases/latest)
+
+macOS 14+ · Apple Silicon · see [install notes](#install--run) below
+
 </div>
 
 ---
@@ -42,6 +46,17 @@ offline (downloaded once on first use).
 - An OpenAI API key (optional; not needed for the on-device engine or dictation)
 
 ## Install & run
+
+**Download (easiest):** grab the latest `Cue-macOS-AppleSilicon.zip` from the
+[Releases page](https://github.com/Huzaifa-Saleem/cue-auto-complete/releases/latest),
+unzip, and move **Cue.app** to Applications. Since the build isn’t notarized yet,
+clear the quarantine flag once so macOS will open it:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Cue.app
+```
+
+**Or build from source:**
 
 ```bash
 ./Scripts/build_app.sh --run     # build a signed .app and launch it

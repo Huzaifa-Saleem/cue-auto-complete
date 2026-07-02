@@ -33,9 +33,9 @@ final class CommandPaletteModel: ObservableObject {
         let q = query.trimmingCharacters(in: .whitespaces)
         var result: [CommandItem] = []
         if q.count >= 2 {
-            result.append(CommandItem(title: "Ask AI: “\(q)”",
-                                      subtitle: "Insert the result at your cursor",
-                                      icon: "sparkles", kind: .ask(q)))
+            result.append(CommandItem(title: "Ask: “\(q)”",
+                                      subtitle: "Insert the answer at your cursor",
+                                      icon: "arrow.turn.down.left", kind: .ask(q)))
         }
         let lower = q.lowercased()
         let matches = q.isEmpty ? baseItems : baseItems.filter {
@@ -81,7 +81,7 @@ struct CommandPaletteView: View {
         .frame(width: 460)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.hairline))
         .onKeyPress(.downArrow) { model.move(1); return .handled }
         .onKeyPress(.upArrow) { model.move(-1); return .handled }
         .onKeyPress(.escape) { model.onCancel(); return .handled }
@@ -90,8 +90,8 @@ struct CommandPaletteView: View {
 
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "sparkles").foregroundStyle(.tint)
-            TextField("Ask AI or pick an action…", text: $model.query)
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.icon)
+            TextField("Search actions, or ask anything…", text: $model.query)
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .focused($focused)
@@ -120,7 +120,7 @@ struct CommandPaletteView: View {
 
     private func row(_ item: CommandItem, active: Bool) -> some View {
         HStack(spacing: 11) {
-            Image(systemName: item.icon).frame(width: 22).foregroundStyle(.tint)
+            Image(systemName: item.icon).frame(width: 22).foregroundStyle(Theme.icon)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).lineLimit(1)
                 if let subtitle = item.subtitle {
@@ -130,7 +130,7 @@ struct CommandPaletteView: View {
             Spacer()
         }
         .padding(.horizontal, 14).padding(.vertical, 7)
-        .background(active ? Color.accentColor.opacity(0.2) : .clear)
+        .background(active ? Theme.selection : .clear)
         .contentShape(Rectangle())
     }
 }

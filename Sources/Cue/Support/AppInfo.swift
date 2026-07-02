@@ -5,7 +5,7 @@ import Foundation
 /// `swift run` during development).
 enum AppInfo {
     static let name = "Cue"
-    static let tagline = "AI autocomplete, everywhere on your Mac."
+    static let tagline = "Your writing assistant, everywhere on your Mac."
     static let bundleIdentifier = "io.infinitygames.cue"
 
     static var version: String {

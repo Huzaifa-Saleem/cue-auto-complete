@@ -293,7 +293,7 @@ private struct AboutTab: View {
         VStack(spacing: 12) {
             Image(systemName: "text.cursor")
                 .font(.system(size: 52, weight: .regular))
-                .foregroundStyle(.tint)
+                .foregroundStyle(Theme.ink)
                 .padding(.top, 24)
             Text(AppInfo.name).font(.title.bold())
             Text(AppInfo.tagline).foregroundStyle(.secondary)

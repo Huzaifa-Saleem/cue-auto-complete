@@ -36,7 +36,7 @@ struct RewritePaletteView: View {
         .frame(width: 330)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hairline))
         // Esc cancels.
         .background(
             Button("", action: model.onCancel).keyboardShortcut(.cancelAction).hidden()
@@ -45,7 +45,7 @@ struct RewritePaletteView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "wand.and.stars").foregroundStyle(.tint)
+            Image(systemName: "text.cursor").foregroundStyle(Theme.ink)
             Text("Rewrite with \(AppInfo.name)").font(.headline)
             Spacer()
         }
@@ -84,7 +84,7 @@ struct RewritePaletteView: View {
             HStack(spacing: 10) {
                 Image(systemName: action.icon)
                     .frame(width: 22)
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(Theme.icon)
                 Text(action.title)
                 Spacer()
                 if number <= 9 {
@@ -109,7 +109,7 @@ private struct HoverRowStyle: ButtonStyle {
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background((hovering || configuration.isPressed) ? Color.accentColor.opacity(0.15) : .clear)
+            .background((hovering || configuration.isPressed) ? Theme.selection : .clear)
             .onHover { hovering = $0 }
     }
 }

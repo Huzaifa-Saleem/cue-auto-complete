@@ -2,8 +2,9 @@
 //
 // make_icon.swift — render Cue's app icon and produce Resources/AppIcon.icns.
 //
-// The glyph depicts inline autocomplete: solid "typed" text, a bright caret,
-// then a faded "ghost" suggestion — on a modern indigo→violet squircle.
+// A restrained, editorial mark: a clean text-cursor (I-beam) in warm off-white
+// on a warm graphite squircle. Professional and understated (Notion-like), not
+// an "AI" gradient.
 //
 // Usage: swift Scripts/make_icon.swift
 //
@@ -21,33 +22,43 @@ func renderPNG(size: Int) -> Data {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = ctx
 
-    // Squircle background with a vertical gradient.
-    let inset = dim * 0.06
+    // Warm graphite squircle with a very subtle vertical gradient.
+    let inset = dim * 0.05
     let rect = CGRect(x: inset, y: inset, width: dim - 2 * inset, height: dim - 2 * inset)
     let radius = rect.width * 0.2237
     let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
     let gradient = NSGradient(colors: [
-        NSColor(srgbRed: 0.38, green: 0.44, blue: 1.00, alpha: 1),
-        NSColor(srgbRed: 0.56, green: 0.34, blue: 0.96, alpha: 1)
+        NSColor(srgbRed: 0.227, green: 0.224, blue: 0.212, alpha: 1),   // #3A3A36
+        NSColor(srgbRed: 0.157, green: 0.153, blue: 0.145, alpha: 1)    // #282825
     ])!
     gradient.draw(in: path, angle: -90)
 
-    // Inline-autocomplete glyph, centered on one text line.
-    let h = rect.height * 0.15
-    let yMid = rect.midY
-    let gap = rect.width * 0.035
-    var x = rect.minX + rect.width * 0.20
+    // Subtle top inner highlight for depth.
+    let highlight = NSBezierPath(roundedRect: rect.insetBy(dx: dim * 0.012, dy: dim * 0.012),
+                                 xRadius: radius, yRadius: radius)
+    NSColor.white.withAlphaComponent(0.05).setStroke()
+    highlight.lineWidth = max(1, dim * 0.004)
+    highlight.stroke()
 
-    func bar(width: CGFloat, height: CGFloat, alpha: CGFloat) {
-        let barRect = CGRect(x: x, y: yMid - height / 2, width: width, height: height)
-        NSColor.white.withAlphaComponent(alpha).setFill()
-        NSBezierPath(roundedRect: barRect, xRadius: height / 2, yRadius: height / 2).fill()
-        x += width + gap
+    // I-beam text cursor, warm off-white.
+    let ink = NSColor(srgbRed: 0.957, green: 0.949, blue: 0.933, alpha: 1)   // #F4F2EE
+    ink.setFill()
+    let cx = rect.midX
+    let cy = rect.midY
+    let barW = dim * 0.052
+    let barH = dim * 0.40
+    let capW = dim * 0.176
+    let capH = dim * 0.052
+
+    func fillRounded(_ r: CGRect, _ radius: CGFloat) {
+        NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
     }
-
-    bar(width: rect.width * 0.26, height: h, alpha: 1.0)        // typed text
-    bar(width: rect.width * 0.045, height: h * 1.45, alpha: 1.0) // caret
-    bar(width: rect.width * 0.30, height: h, alpha: 0.45)      // ghost suggestion
+    // vertical stem
+    fillRounded(CGRect(x: cx - barW / 2, y: cy - barH / 2, width: barW, height: barH), barW / 2)
+    // top cap
+    fillRounded(CGRect(x: cx - capW / 2, y: cy + barH / 2 - capH, width: capW, height: capH), capH / 2)
+    // bottom cap
+    fillRounded(CGRect(x: cx - capW / 2, y: cy - barH / 2, width: capW, height: capH), capH / 2)
 
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
@@ -59,7 +70,6 @@ let resources = root.appendingPathComponent("Resources")
 try? FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 try? FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
 
-// (pixelSize, fileName) pairs per Apple's iconset convention.
 let entries: [(Int, String)] = [
     (16, "icon_16x16.png"), (32, "icon_16x16@2x.png"),
     (32, "icon_32x32.png"), (64, "icon_32x32@2x.png"),
@@ -68,11 +78,9 @@ let entries: [(Int, String)] = [
     (512, "icon_512x512.png"), (1024, "icon_512x512@2x.png")
 ]
 for (px, name) in entries {
-    let data = renderPNG(size: px)
-    try! data.write(to: iconset.appendingPathComponent(name))
+    try! renderPNG(size: px).write(to: iconset.appendingPathComponent(name))
 }
 
-// Convert to .icns.
 let icns = resources.appendingPathComponent("AppIcon.icns")
 let proc = Process()
 proc.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")

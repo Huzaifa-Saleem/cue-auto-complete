@@ -2,7 +2,7 @@
 
 # Cue
 
-**AI autocomplete, everywhere on your Mac.**
+**Your writing assistant, everywhere on your Mac.**
 
 Cue is a native macOS menu-bar app that suggests what you're about to type — in any
 app. Terminal, Slack, VS Code, your browser, Mail, Notes — if there's a text field,

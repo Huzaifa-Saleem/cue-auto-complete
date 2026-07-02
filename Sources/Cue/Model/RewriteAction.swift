@@ -31,7 +31,7 @@ enum RewriteAction: String, CaseIterable, Identifiable {
     /// SF Symbol name.
     var icon: String {
         switch self {
-        case .improve:      return "wand.and.stars"
+        case .improve:      return "textformat"
         case .professional: return "briefcase"
         case .casual:       return "face.smiling"
         case .fixGrammar:   return "checkmark.seal"

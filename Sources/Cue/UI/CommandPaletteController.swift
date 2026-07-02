@@ -25,8 +25,22 @@ final class CommandPaletteController {
         if panel == nil { build() }
         position()
         NSApp.activate(ignoringOtherApps: true)
-        panel?.makeKeyAndOrderFront(nil)
+        fadeIn()
         isOpen = true
+    }
+
+    private func fadeIn() {
+        guard let panel else { return }
+        let target = panel.frame
+        panel.alphaValue = 0
+        panel.setFrame(target.offsetBy(dx: 0, dy: -8), display: false)
+        panel.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 1
+            panel.animator().setFrame(target, display: true)
+        }
     }
 
     func setBusy(_ busy: Bool) { model.busy = busy }

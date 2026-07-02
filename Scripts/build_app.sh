@@ -106,8 +106,11 @@ printf 'APPL????' > "$CONTENTS/PkgInfo"
 #   3) ad-hoc (identity changes every build → permissions reset each rebuild)
 SIGN_ID="${CUE_SIGN_IDENTITY:-}"
 if [[ -z "$SIGN_ID" ]]; then
+  # `|| true` so a no-match under `set -euo pipefail` (e.g. on CI, where no
+  # "Apple Development" identity exists) doesn't abort the build — we fall back
+  # to ad-hoc signing instead.
   SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null \
-    | grep "Apple Development" | head -1 | sed -E 's/.*"(.*)"$/\1/')"
+    | grep "Apple Development" | head -1 | sed -E 's/.*"(.*)"$/\1/' || true)"
 fi
 if [[ -n "$SIGN_ID" ]]; then
   echo "▶ Signing with: $SIGN_ID"

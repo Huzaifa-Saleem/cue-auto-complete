@@ -4,6 +4,24 @@ All notable changes to Cue are documented here. Dates are ISO-8601.
 
 ## [Unreleased]
 
+### Enterprise shell: sign-in, animated onboarding, themeable UI
+
+Cue now opens with a polished first-run experience instead of dropping you
+straight into a menu-bar utility.
+
+- **Sign in** — an account step (email, plus a real Sign in with Apple attempt),
+  with an **Account** section in Settings and the menu bar (avatar, sign out,
+  replay onboarding).
+- **Animated onboarding** — a Dock-visible welcome window with an Arc-style
+  gradient hero, progress dots, and spring transitions: Sign in → Welcome →
+  Your shortcuts → Permissions → API key → Personalize.
+- **Theme + accent** — six Arc-"spaces" accent presets (Graphite, Blue, Violet,
+  Sunset, Forest, Rose); the base UI stays clean and editorial, the accent flows
+  through primary actions, highlights, and system controls. New **Appearance**
+  settings tab.
+- **Motion** — animated hero, hover lifts, snappy selection, palette fade-in.
+- **Guide** settings tab documenting every feature and shortcut.
+
 ### Command palette (⌃⌥Space) — the unified launcher
 
 Press **⌃⌥Space** anywhere to open a Spotlight-style palette that's always

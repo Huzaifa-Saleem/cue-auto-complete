@@ -20,6 +20,8 @@ struct SettingsView: View {
                 .tabItem { Label("OpenAI", systemImage: "cloud") }
             PrivacyTab(settings: settings)
                 .tabItem { Label("Privacy", systemImage: "hand.raised") }
+            GuideTab()
+                .tabItem { Label("Guide", systemImage: "book") }
             AccountTab(onReplayOnboarding: onReplayOnboarding)
                 .tabItem { Label("Account", systemImage: "person.crop.circle") }
             AboutTab()
@@ -61,6 +63,58 @@ private struct AppearanceTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+// MARK: - Guide
+
+private struct GuideTab: View {
+    @ObservedObject private var settings = AppSettings.shared
+
+    private struct Entry { let icon: String; let title: String; let keys: [String]; let body: String }
+    private let entries: [Entry] = [
+        Entry(icon: "text.cursor", title: "Autocomplete", keys: ["Tab"],
+              body: "As you type, Cue suggests a completion in dimmed ghost text at your cursor. Press Tab to accept, keep typing to accept word-by-word, or Esc to dismiss. Works inline in native apps; elsewhere the suggestion shows in the command palette."),
+        Entry(icon: "command", title: "Command palette", keys: ["⌃", "⌥", "Space"],
+              body: "Your launcher for everything: insert the current suggestion, rewrite the selection, dictate, pause/resume, or type a free “Ask AI” request (e.g. “reply saying I’ll be late”, “translate to Spanish”) and insert the result at your cursor. Always centered on screen."),
+        Entry(icon: "text.badge.checkmark", title: "Rewrite selection", keys: ["⌃", "⌥", "K"],
+              body: "Select any text, press the shortcut, and pick a transformation — Improve, Professional, Casual, Fix Grammar, Concise, Expand, Summarize, Friendlier, Confident. The result replaces your selection in place, in any app."),
+        Entry(icon: "mic", title: "Dictation", keys: ["⌃", "⌥", "D"],
+              body: "Press to start, speak, press again to stop. Your speech is transcribed by an on-device Whisper model and typed into the focused field — private, offline, and free. Enable it in General (downloads a small model once)."),
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(entries.indices, id: \.self) { i in
+                    let e = entries[i]
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: e.icon)
+                            .font(.title3).foregroundStyle(settings.accentPreset.solid)
+                            .frame(width: 26)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(e.title).fontWeight(.semibold)
+                                Spacer()
+                                ForEach(e.keys, id: \.self) { k in
+                                    Text(k).font(.caption.monospaced())
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(Theme.selection, in: RoundedRectangle(cornerRadius: 5))
+                                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.hairline))
+                                }
+                            }
+                            Text(e.body).font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(14)
+                    .background(Theme.selection.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                }
+                Text("Change any shortcut on/off in General. Cue never logs your keystrokes; only the text needed for a single suggestion is sent when you use the cloud engine.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+            }
+            .padding(18)
+        }
+        .tint(settings.accentPreset.solid)
     }
 }
 

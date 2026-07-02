@@ -14,19 +14,25 @@ Press <kbd>Tab</kbd> to accept. That's it.
 
 ---
 
-> **Status: working v0.1.** The full pipeline is in place — capture → suggest →
-> Tab-to-accept — with both a cloud (OpenAI) and an on-device (Apple
-> Intelligence) engine, a native settings window, and an app icon. Add a key (or
-> enable Apple Intelligence), grant Accessibility, and it runs. See
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design,
-> [docs/ROADMAP.md](docs/ROADMAP.md) for status, and
-> [docs/TESTING.md](docs/TESTING.md) to try it.
->
-> **What works today:** system-wide capture via Accessibility + a keystroke tap;
-> streaming completions (OpenAI `gpt-4.1-nano` or the on-device model); a
-> caret-anchored ghost-text overlay; Tab to accept / Esc to dismiss; app-aware
-> prompting; per-app exclusions; secure-field and mid-word guards; a tabbed
-> Settings window with Keychain-backed key storage.
+> **Status: working beta.** A full AI writing assistant with a polished first-run
+> (sign in → onboarding), four ways to use it, and a refined, themeable UI. See
+> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and
+> [CHANGELOG.md](CHANGELOG.md) for the full history.
+
+## What Cue does
+
+| Shortcut | Feature |
+|---|---|
+| *(type)* | **Autocomplete** — ghost text at your caret; Tab to accept |
+| **⌃⌥Space** | **Command palette** — suggestions, rewrite, dictate, and free-form "Ask AI", always correctly placed |
+| **⌃⌥K** | **Rewrite** — select text → Professional / Casual / Fix Grammar / Concise / … → replaces in place |
+| **⌃⌥D** | **Dictate** — speak → typed in, via an on-device Whisper model (private, offline) |
+
+Powered by OpenAI (`gpt-4.1-nano`/`mini`) or a fully on-device model. A precision
+trigger + confidence gate keep suggestions reliable and non-noisy; a request
+governor bounds cost and surfaces errors. A first-run flow signs you in, walks
+through the shortcuts, sets up permissions and your key, and lets you pick an
+accent.
 
 ## Why Cue
 

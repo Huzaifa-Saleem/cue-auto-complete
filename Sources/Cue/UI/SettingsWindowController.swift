@@ -28,7 +28,8 @@ final class SettingsWindowController {
         let view = SettingsView(
             settings: .shared,
             permissions: controller?.permissions ?? PermissionsManager(),
-            localAvailability: { LocalProvider.availability }
+            localAvailability: { LocalProvider.availability },
+            onReplayOnboarding: { [weak controller] in controller?.showWelcome() }
         )
         let hosting = NSHostingController(rootView: view)
         let win = NSWindow(contentViewController: hosting)

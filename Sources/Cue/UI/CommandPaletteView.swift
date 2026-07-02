@@ -90,7 +90,7 @@ struct CommandPaletteView: View {
 
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Theme.icon)
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.accent.solid)
             TextField("Search actions, or ask anything…", text: $model.query)
                 .textFieldStyle(.plain)
                 .font(.title3)
@@ -130,7 +130,10 @@ struct CommandPaletteView: View {
             Spacer()
         }
         .padding(.horizontal, 14).padding(.vertical, 7)
-        .background(active ? Theme.selection : .clear)
+        .background(active ? Theme.accentSoft : .clear)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 6)
         .contentShape(Rectangle())
+        .animation(Theme.snappy, value: active)
     }
 }

@@ -7,18 +7,99 @@ struct SettingsView: View {
     let permissions: PermissionsManager
     let localAvailability: () -> LocalProvider.Availability
 
+    /// Called to re-run the onboarding flow (injected by the window controller).
+    var onReplayOnboarding: () -> Void = {}
+
     var body: some View {
         TabView {
             GeneralTab(settings: settings, permissions: permissions, localAvailability: localAvailability)
                 .tabItem { Label("General", systemImage: "gearshape") }
+            AppearanceTab(settings: settings)
+                .tabItem { Label("Appearance", systemImage: "paintpalette") }
             OpenAITab(settings: settings)
                 .tabItem { Label("OpenAI", systemImage: "cloud") }
             PrivacyTab(settings: settings)
                 .tabItem { Label("Privacy", systemImage: "hand.raised") }
+            AccountTab(onReplayOnboarding: onReplayOnboarding)
+                .tabItem { Label("Account", systemImage: "person.crop.circle") }
             AboutTab()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 540, height: 470)
+        .frame(width: 560, height: 480)
+    }
+}
+
+// MARK: - Appearance
+
+private struct AppearanceTab: View {
+    @ObservedObject var settings: AppSettings
+    var body: some View {
+        Form {
+            Section("Accent") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                    ForEach(AccentPreset.allCases) { preset in
+                        Button {
+                            withAnimation(Theme.snappy) { settings.accentPreset = preset }
+                        } label: {
+                            VStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(preset.gradient)
+                                    .frame(height: 40)
+                                    .overlay(RoundedRectangle(cornerRadius: 9)
+                                        .strokeBorder(.primary.opacity(settings.accentPreset == preset ? 0.9 : 0), lineWidth: 2))
+                                Text(preset.name).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .scaleEffect(settings.accentPreset == preset ? 1.04 : 1)
+                    }
+                }
+                .padding(.vertical, 4)
+                Text("Used for highlights and primary actions. The rest of Cue stays clean and neutral.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Account
+
+private struct AccountTab: View {
+    @ObservedObject private var auth = AuthService.shared
+    var onReplayOnboarding: () -> Void
+
+    var body: some View {
+        Form {
+            if let account = auth.account {
+                Section {
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle().fill(AppSettings.shared.accentPreset.gradient).frame(width: 52, height: 52)
+                            Text(account.initials).font(.headline).foregroundStyle(.white)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.displayName).font(.headline)
+                            Text(account.email).font(.subheadline).foregroundStyle(.secondary)
+                            Text("Signed in with \(account.provider == "apple" ? "Apple" : "email")")
+                                .font(.caption).foregroundStyle(.tertiary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section {
+                    Button("Replay onboarding", action: onReplayOnboarding)
+                    Button("Sign out", role: .destructive) { auth.signOut() }
+                }
+            } else {
+                Section {
+                    Text("You're not signed in.").foregroundStyle(.secondary)
+                    Button("Sign in", action: onReplayOnboarding)
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

@@ -62,6 +62,9 @@ enum Theme {
     /// The active accent (reads the user's choice).
     static var accent: AccentPreset { AppSettings.shared.accentPreset }
 
+    /// A soft accent tint for selected rows — a touch of color, still subtle.
+    static var accentSoft: Color { accent.solid.opacity(0.15) }
+
     // MARK: - Motion
 
     static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)

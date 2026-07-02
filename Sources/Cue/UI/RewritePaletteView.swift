@@ -109,7 +109,7 @@ private struct HoverRowStyle: ButtonStyle {
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background((hovering || configuration.isPressed) ? Theme.selection : .clear)
-            .onHover { hovering = $0 }
+            .background((hovering || configuration.isPressed) ? Theme.accentSoft : .clear)
+            .onHover { h in withAnimation(Theme.snappy) { hovering = h } }
     }
 }

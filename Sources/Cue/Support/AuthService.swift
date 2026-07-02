@@ -12,6 +12,7 @@ final class AuthService: NSObject, ObservableObject {
 
     private let storageKey = "CueAccount"
     private var appleContinuation: ((Result<Account, Error>) -> Void)?
+    private var appleController: ASAuthorizationController?   // retained until the callback fires
 
     private override init() {
         super.init()
@@ -44,7 +45,14 @@ final class AuthService: NSObject, ObservableObject {
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = self
         controller.presentationContextProvider = self
+        appleController = controller     // retain until the delegate callback fires
         controller.performRequests()
+    }
+
+    private func finishApple(_ result: Result<Account, Error>) {
+        appleContinuation?(result)
+        appleContinuation = nil
+        appleController = nil
     }
 
     // MARK: - Persistence
@@ -67,8 +75,7 @@ extension AuthService: ASAuthorizationControllerDelegate, ASAuthorizationControl
     func authorizationController(controller: ASAuthorizationController,
                                  didCompleteWithAuthorization authorization: ASAuthorization) {
         guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-            appleContinuation?(.failure(CueError.badResponse))
-            appleContinuation = nil
+            finishApple(.failure(CueError.badResponse))
             return
         }
         let name = [credential.fullName?.givenName, credential.fullName?.familyName]
@@ -76,13 +83,11 @@ extension AuthService: ASAuthorizationControllerDelegate, ASAuthorizationControl
         let email = credential.email ?? "\(credential.user.prefix(8))@appleid.apple.com"
         let account = Account(name: name, email: email, provider: "apple")
         set(account)
-        appleContinuation?(.success(account))
-        appleContinuation = nil
+        finishApple(.success(account))
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        appleContinuation?(.failure(error))
-        appleContinuation = nil
+        finishApple(.failure(error))
     }
 
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {

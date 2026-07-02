@@ -3,10 +3,12 @@ import SwiftUI
 
 /// Hosts the first-run welcome flow (sign in → onboarding) in a proper,
 /// Dock-visible window. Switches the app to a regular app while shown, and back
-/// to the menu-bar accessory when finished.
+/// to the menu-bar accessory whenever the window closes — including via the red
+/// close button, not just the "Start using Cue" action.
 final class WelcomeWindowController {
 
     private var window: NSWindow?
+    private var closeObserver: NSObjectProtocol?
     private let permissions: PermissionsManager
     var onFinish: () -> Void = {}
 
@@ -15,15 +17,15 @@ final class WelcomeWindowController {
     }
 
     func show() {
-        if let window {
-            NSApp.setActivationPolicy(.regular)
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
+        if window == nil { build() }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
 
+    private func build() {
         let model = WelcomeModel(permissions: permissions)
-        model.onFinish = { [weak self] in self?.finish() }
+        model.onFinish = { [weak self] in self?.window?.close() }   // triggers teardown via willClose
 
         let hosting = NSHostingController(rootView: WelcomeFlowView(model: model))
         let window = NSWindow(contentViewController: hosting)
@@ -37,15 +39,18 @@ final class WelcomeWindowController {
         window.center()
         self.window = window
 
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        // Any close path (red button or "Start using Cue") reverts to accessory
+        // and clears the window so the next open builds a fresh flow.
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { [weak self] _ in self?.teardown() }
     }
 
-    private func finish() {
-        window?.close()
-        window = nil
+    private func teardown() {
         NSApp.setActivationPolicy(.accessory)
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = nil
+        window = nil
         onFinish()
     }
 }
